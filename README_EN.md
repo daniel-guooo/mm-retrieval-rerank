@@ -28,14 +28,17 @@ The results below come from **5,000 validation users**; the fixed candidate sets
 | SFT · retrieved | 2025 | 1.20% | 2.74% | 0.00895 | 0.01409 |
 | DPO · random | 2025 | 2.58% | 5.24% | 0.01992 | 0.02952 |
 | DPO · retrieved | 2025 | 1.44% | 3.70% | 0.01075 | 0.01857 |
+| HaNoRec · random | 2025 | 2.50% | 4.88% | 0.01880 | 0.02731 |
+| HaNoRec · retrieved | 2025 | 2.60% | 4.98% | 0.01982 | 0.02834 |
 | SFT · random | 2026 | 2.72% | 5.02% | 0.02080 | 0.02884 |
 | SFT · retrieved | 2026 | 1.28% | 2.74% | 0.01059 | 0.01581 |
 
-- **Random negatives perform better.** SFT random achieves higher NDCG@10 than SFT retrieved for both seeds 2025 and 2026, by **+0.01408** and **+0.01303** respectively, and both paired-bootstrap 95% intervals lie above zero. The same comparison between the two 2025 DPO groups also favors random (**+0.01095**). The 2026 SFT random and SFT retrieved runs were trained in different GPU environments, so reproductions should note this condition.
+- **Random negatives lead in the available SFT and DPO comparisons.** NDCG@10 improves by **+0.01408** and **+0.01303** for SFT seeds 2025 and 2026 and by **+0.01095** for DPO seed 2025. The three paired-bootstrap 95% intervals lie above zero. The two 2026 SFT runs used different GPU environments.
+- **The HaNoRec results differ by sampler.** In seed 2025, HaNoRec retrieved raises NDCG@10 from **0.01857** to **0.02834** relative to retrieved DPO. HaNoRec random moves from **0.02952** to **0.02731** relative to random DPO. Within HaNoRec, retrieved leads by **0.00103** on NDCG@10. Its HR@10 lead is **0.10 percentage points**, with a paired 95% interval that includes zero. HaNoRec and DPO used different training hardware and software environments.
 - **The current best point estimate is DPO random 2025.** It reaches **5.24%** HR@10 and **0.02952** NDCG@10. Relative to its SFT random starting point, the NDCG@10 gain is **+0.00135** with a 95% interval of **[−0.00030, +0.00311]**, which is not yet enough to confirm an additional benefit from DPO.
 - **Retrieval and reranking each have a bottleneck.** 90.02% of targets never enter the candidate set. Among the 499 users whose target was retrieved, DPO random 2025 raises conditional HR@10 from CLIP's **30.26%** to **52.51%**. In a single-query Top-100 trial on an L40S with candidate batch size 1, CPU retrieval P50 is about **6.15 ms** and Qwen reranking P50 is about **12.83 s**.
 
-This snapshot verifies **6 trained and validated experiment groups**. Formal HaNoRec validation, the remaining training seeds, and frozen test-set results are still pending. Full retrieval stratification, conditional metrics, paired analyses, timing, and reproduction records are in the [MicroLens validation report](reports/microlens_validation_report.md).
+**All six seed-2025 validation runs are verified.** The two seed-2026 SFT runs bring the total to **eight trained runs**. The remaining seeds and frozen test-set results are pending. See the full conditional metrics, paired intervals, timing, and reproducibility records in the [MicroLens validation report](reports/microlens_validation_report.md).
 
 ## Running and Reproducing
 
@@ -51,7 +54,7 @@ python -m pip install -e . numpy pillow
 python scripts/pipeline.py evaluate --manifest manifests/microlens/val_interest_max_last_025_a0p5_top100.jsonl --scores reports/rerank/interest100_hits/val.jsonl --catalog-size 19220 --output outputs/archive_check
 ```
 
-When running `pipeline.py report` on an unpacked experiment snapshot, point `--results` at its `outputs/final/val`. The locations of report directories, weights, and training logs are listed in the [artifact index](reports/microlens_validation_report.md#artifact-index).
+To reproduce the merged validation summary, run `pipeline.py report` with `--results outputs/final/val`. The [artifact index](reports/microlens_validation_report.md#artifact-index) lists the local archives, adapters, and scores.
 
 ## Repository Guide
 

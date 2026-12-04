@@ -28,14 +28,17 @@ CMU 18-794 课程项目。在 HaNoRec 发布的 MicroLens 子集上，用冻结�
 | SFT · retrieved | 2025 | 1.20% | 2.74% | 0.00895 | 0.01409 |
 | DPO · random | 2025 | 2.58% | 5.24% | 0.01992 | 0.02952 |
 | DPO · retrieved | 2025 | 1.44% | 3.70% | 0.01075 | 0.01857 |
+| HaNoRec · random | 2025 | 2.50% | 4.88% | 0.01880 | 0.02731 |
+| HaNoRec · retrieved | 2025 | 2.60% | 4.98% | 0.01982 | 0.02834 |
 | SFT · random | 2026 | 2.72% | 5.02% | 0.02080 | 0.02884 |
 | SFT · retrieved | 2026 | 1.28% | 2.74% | 0.01059 | 0.01581 |
 
-- **随机负例表现更好。** SFT random 在 2025 和 2026 都比 SFT retrieved 有更高的 NDCG@10，差值分别为 **+0.01408** 和 **+0.01303**，两个配对 bootstrap 95% 区间均高于零。2025 两组 DPO 的相同对照也支持 random（**+0.01095**）。2026 的 SFT random 和 SFT retrieved 在不同 GPU 环境训练，复现结果需带上这个条件。
+- **SFT 和 DPO 的已完成对照中，随机负例表现更好。** SFT random 在 2025 和 2026 的 NDCG@10 分别提高 **+0.01408** 和 **+0.01303**，DPO random 在 2025 提高 **+0.01095**。三个配对 bootstrap 95% 区间均高于零。2026 的两组 SFT 使用不同的 GPU 环境。
+- **两组 HaNoRec 呈现不同结果。** Seed 2025 中，HaNoRec retrieved 相对同采样的 DPO 将 NDCG@10 从 **0.01857** 提到 **0.02834**，HaNoRec random 则从 **0.02952** 降到 **0.02731**。HaNoRec 内部，retrieved 的 NDCG@10 高出 **0.00103**，HR@10 相差 **0.10 个百分点**且配对 95% 区间包含零。HaNoRec 与 DPO 使用不同的训练硬件和软件环境。
 - **当前最高点估计是 DPO random 2025。** HR@10 为 **5.24%**，NDCG@10 为 **0.02952**。相对其 SFT random 起点，NDCG@10 增量为 **+0.00135**，95% 区间 **[−0.00030, +0.00311]**，仍不足以确认 DPO 的额外收益。
 - **召回和重排各有瓶颈。** 90.02% 的目标未进入候选集。在已召回的 499 人中，DPO random 2025 的条件 HR@10 从 CLIP 的 **30.26%** 提高到 **52.51%**。在 L40S 的 Top-100 单查询试测中，候选 batch 1 的 CPU 召回 P50 约 **6.15 毫秒**，Qwen 重排 P50 约 **12.83 秒**。
 
-这份快照可核验 **6 个已训练、已验证的实验组**。HaNoRec 正式验证、其余训练种子和冻结测试集结果待补。完整的召回分层、条件指标、配对分析、耗时及复现记录见 [MicroLens 实验报告](reports/microlens_validation_report.md)。
+**Seed 2025 的六组验证对照已齐**，加上 seed 2026 的两组 SFT，共有 **8 组已核验的训练结果**。其余种子和冻结测试集结果待补。完整的条件指标、配对区间、耗时及复现记录见 [MicroLens 实验报告](reports/microlens_validation_report.md)。
 
 ## 运行与复算
 
@@ -51,7 +54,7 @@ python -m pip install -e . numpy pillow
 python scripts/pipeline.py evaluate --manifest manifests/microlens/val_interest_max_last_025_a0p5_top100.jsonl --scores reports/rerank/interest100_hits/val.jsonl --catalog-size 19220 --output outputs/archive_check
 ```
 
-对已解包的实验快照运行 `pipeline.py report` 时，将 `--results` 指向其中的 `outputs/final/val`。报告目录、权重和训练日志的位置见 [产物索引](reports/microlens_validation_report.md#artifact-index)。
+复算已合并的验证结果时，将 `pipeline.py report` 的 `--results` 指向 `outputs/final/val`。实验归档、权重和评分文件的位置见 [产物索引](reports/microlens_validation_report.md#artifact-index)。
 
 ## 仓库导航
 

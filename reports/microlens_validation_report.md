@@ -2,11 +2,11 @@
 
 CMU 18-794 Course Project · Validation report
 
-EC2 export `mmrr-aws-20261204_045227` · December 3, 2026, 23:52 EST
+EC2 export `mmrr-aws-20261204_045227` and the two lab HaNoRec validation handoffs
 
 ## Abstract
 
-We use frozen CLIP to retrieve items from a 19,220-item catalog and fine-tune Qwen2.5-VL-3B to rerank the retrieved candidates. On 5,000 MicroLens validation users, Top-50 retrieval recovers 357 next items and Top-100 recovers 499. Zero-shot Qwen lowers end-to-end NDCG@10 from 0.01607 to 0.01202. After adaptation, DPO with random negatives reaches the highest observed NDCG@10 of 0.02952 and HR@10 of 5.24%. Its incremental gain over its random-negative SFT parent is small and the paired confidence interval includes zero. Random negatives outperform retrieved negatives in both observed SFT seeds and in the completed 2025 DPO comparison. The export provides six verified trained-run validation results. Formal HaNoRec results and frozen test results are pending in this report.
+We use frozen CLIP to retrieve items from a 19,220-item catalog and fine-tune Qwen2.5-VL-3B to rerank the retrieved candidates. On 5,000 MicroLens validation users, Top-50 retrieval recovers 357 next items and Top-100 recovers 499. Zero-shot Qwen lowers end-to-end NDCG@10 from 0.01607 to 0.01202. DPO with random negatives reaches the highest observed NDCG@10 of 0.02952 and HR@10 of 5.24%. Its incremental gain over its SFT parent is small and the paired confidence interval includes zero. Random negatives lead in both observed SFT seeds and in the seed-2025 DPO pair. In seed 2025, HaNoRec raises NDCG@10 by 0.00977 over retrieved DPO and lowers it by 0.00221 relative to random DPO. Those contrasts span different GPU and software environments. The combined artifacts verify all six seed-2025 validation runs and the two seed-2026 SFT runs. Frozen test results are pending.
 
 ## 1. Task, data, and methods
 
@@ -73,6 +73,8 @@ A full-catalog Qwen pass would evaluate 19,220 candidates for each query. Top-50
 | SFT retrieved | 2025 | 1.20% | 2.74% | 0.00895 | 0.01409 |
 | DPO random | 2025 | 2.58% | 5.24% | 0.01992 | 0.02952 |
 | DPO retrieved | 2025 | 1.44% | 3.70% | 0.01075 | 0.01857 |
+| HaNoRec random | 2025 | 2.50% | 4.88% | 0.01880 | 0.02731 |
+| HaNoRec retrieved | 2025 | 2.60% | 4.98% | 0.01982 | 0.02834 |
 | SFT random | 2026 | 2.72% | 5.02% | 0.02080 | 0.02884 |
 | SFT retrieved | 2026 | 1.28% | 2.74% | 0.01059 | 0.01581 |
 
@@ -89,6 +91,8 @@ The CLIP and zero-shot rank fusion tested Qwen weights of 0, 0.25, 0.50, 0.75, a
 | SFT retrieved | 2025 | 12.02% | 27.45% | 0.08963 | 0.14118 |
 | DPO random | 2025 | 25.85% | 52.51% | 0.19956 | 0.29579 |
 | DPO retrieved | 2025 | 14.43% | 37.07% | 0.10771 | 0.18607 |
+| HaNoRec random | 2025 | 25.05% | 48.90% | 0.18833 | 0.27364 |
+| HaNoRec retrieved | 2025 | 26.05% | 49.90% | 0.19856 | 0.28398 |
 | SFT random | 2026 | 27.25% | 50.30% | 0.20841 | 0.28898 |
 | SFT retrieved | 2026 | 12.83% | 27.45% | 0.10614 | 0.15838 |
 
@@ -111,6 +115,9 @@ Each row reports the first model minus the second. HR differences are percentage
 | DPO random − its SFT random parent (2025) | +0.28 [−0.02, +0.58] | +0.00135 [−0.00030, +0.00311] |
 | DPO retrieved − its SFT random parent (2025) | −1.26 [−1.80, −0.74] | −0.00960 [−0.01315, −0.00604] |
 | DPO retrieved − SFT retrieved (2025) | +0.96 [+0.56, +1.38] | +0.00448 [+0.00247, +0.00661] |
+| HaNoRec random − DPO random (2025) | −0.36 [−0.66, −0.06] | −0.00221 [−0.00384, −0.00057] |
+| HaNoRec retrieved − DPO retrieved (2025) | +1.28 [+0.78, +1.80] | +0.00977 [+0.00633, +0.01319] |
+| HaNoRec retrieved − HaNoRec random (2025) | +0.10 [−0.10, +0.30] | +0.00103 [+0.00005, +0.00204] |
 
 **Sampling.** Random negatives give higher HR@10 and NDCG@10 in both observed SFT seeds. The 2025 DPO pair supports the same direction while holding the reference model fixed. Retrieved negatives are drawn from a much narrower, high-content-similarity pool. Some unobserved items may be plausible next interactions, making the No labels noisier. This remains a hypothesis and the current runs lack an exposure or dislike label that could test it directly. SFT retrieved has a lower training loss in the 2025 pair (0.31657 versus 0.38526) while ranking worse on validation. Losses average over different labeled examples and measure fit to their respective sampling distributions.
 
@@ -127,7 +134,11 @@ The SD uses the two available seeds. Both 2025 SFT runs and SFT retrieved 2026 r
 
 ## 5. RQ3 — HaNoRec and diagnostic scope
 
-The snapshot contains successful small-run training, adapter reload, scoring, and evaluation for SFT, DPO, and HaNoRec. It also contains a full-catalog HaRS cache with 19,220 items and the retrieved-negative HaNoRec 2025 checkpoint at step 100. Formal HaNoRec validation metrics are pending in this export. The two required tests of incremental value compare each HaNoRec run with the DPO run using the same negatives, SFT parent, and evaluation manifest. The random-vs-retrieved HaNoRec comparison addresses the proposal's specific retrieval-aware HaNoRec hypothesis.
+Both formal seed-2025 HaNoRec runs are complete. Their handoffs include final adapters, training settings and metrics, raw scores, and verified ranks for all 5,000 validation users. The runs share the SFT random parent fingerprint and validation manifest with the DPO comparisons. Training configurations match the corresponding DPO runs apart from the objective stage and the hashes of the input artifacts, which for HaNoRec include HaRS. HaNoRec ran on a lab RTX 3080 with PyTorch 2.7.1+cu128, while DPO ran on an AWS L40S with PyTorch 2.5.1+cu124. The paired intervals quantify differences between these trained runs on the same users. Attributing the differences to HaRS and NoDO alone would require training under a common environment, and assigning gains to either component would require separate ablations.
+
+**Matched negative samplers.** HaNoRec retrieved moves 117 targets into the top ten and 53 out relative to DPO retrieved, for a net gain of 64 users. The median target rank among retrieval hits improves from 17 to 11. HaNoRec random moves 20 targets into the top ten and 38 out relative to DPO random, for a net loss of 18 users. The median target rank goes from 9 to 11. The paired HR@10 and NDCG@10 intervals support opposite directions for the two comparisons.
+
+**Retrieved versus random within HaNoRec.** With the same lab platform and training seed, the retrieved run leads slightly on NDCG@10. Its paired interval stays just above zero, while the HR@10 interval includes zero. This gives limited, metric-specific support for the proposal's retrieval-aware HaNoRec hypothesis in seed 2025. DPO random remains the leading validation point estimate on both HR@10 and NDCG@10.
 
 The midterm's earlier zero-shot target-injection diagnostic uses 500 sampled retrieval misses and replaces one of 100 candidates with the hidden target. On this constructed set, HR@10 changes from 8.20% at insertion to 9.40% after reranking, with a 95% interval of 6.8%–12.0%. A uniform ranking gives a 10% reference expectation. This diagnostic concerns selected retrieval failures with the target made available. The natural-candidate validation tables use unmodified candidate sets. Reproduction of the original HaNoRec AUC and ten-candidate protocol, image masking, history-image and prompt variants, difficulty bands 1–10 vs 41–50, and a matched Top-50 adapter benchmark are open.
 
@@ -146,6 +157,8 @@ In this pilot, Qwen dominates latency and batching four candidates is slower. Th
 
 The AWS SFT runs with complete final metrics take **8.64–8.76 h** of reported training time. DPO retrieved 2025 takes **12.53 h**. The DPO random 2025 log records a resume, so the final Trainer runtime describes the resumed segment. Its validation metrics describe the finished adapter.
 
+On the lab RTX 3080, the reported Trainer runtimes for HaNoRec random and retrieved are **19.36 h** and **7.10 h**, with peak allocated memory of **10.41 GiB** and **10.47 GiB**, respectively. These measurements describe the recorded training runs. The handoff metrics alone leave the cause of the runtime gap unresolved.
+
 ## 7. Experiment status and limitations
 
 | Method | 2025 | 2026 | 2027 |
@@ -154,24 +167,26 @@ The AWS SFT runs with complete final metrics take **8.64–8.76 h** of reported 
 | SFT retrieved | Verified | Verified | Pending |
 | DPO random | Verified | Checkpoint 3400/3750 in export | Pending |
 | DPO retrieved | Verified | Pending in export | Pending |
-| HaNoRec random | Validation files pending import | Pending | Pending |
-| HaNoRec retrieved | EC2 checkpoint 100/3750 in export | Pending | Pending |
+| HaNoRec random | Verified (lab handoff) | Pending | Pending |
+| HaNoRec retrieved | Verified (lab handoff) | Pending | Pending |
 
-The experiment status describes the archived files. Team training may continue after the export. Six of 18 planned trained-run validation entries are verifiable here. Once the validation selection is fixed, the proposal calls for evaluation on the held-out 5,000-user test split with natural candidates. The test result and three-seed ranking summary remain open. The fixed validation design answers questions about this processed MicroLens release, fixed retriever, prompt, and training budget.
+Eight of 18 planned trained-run validation entries are verified in the combined artifacts, including every seed-2025 variant. Once the validation selection is fixed, the proposal calls for evaluation on the held-out 5,000-user test split with natural candidates. The test result and three-seed ranking summary remain open. The fixed validation design answers questions about this processed MicroLens release, fixed retriever, prompt, and training budget.
 
 ## Artifact index
 
-This analysis uses `outputs/final/val/*/metrics.json` and all matching `ranks.jsonl` in the EC2 export. All nine rows including the three baselines share the same candidate manifest and 5,000 validation users. We verified the export SHA-256, checked rank file digests, recomputed all displayed primary and conditional metrics, and replayed scoring files where the export or repository includes them. The lab SFT random 2026 handoff supplies validation metrics and ranks. The 2025 paired intervals agree with the archived comparisons where available.
+The EC2 export and two lab HaNoRec handoffs supply the metrics and matching ranks. All eleven rows, including three baselines, share the same candidate manifest and 5,000 validation users. We verified the archive and rank digests, recomputed the displayed end-to-end and conditional metrics, and replayed the saved scores where available. For both HaNoRec runs, the replay reproduced all 5,000 per-user ranks exactly and the scoring metadata matched the delivered adapter and SFT parent fingerprints.
 
 | Source | Path |
 |---|---|
-| Validation metrics, ranks, and full scoring | `outputs/final/val/<run>/` and `outputs/final/scoring/<run>/` in the export |
-| Training logs, weights, and config | `outputs/final/<run>/run.json`, `adapter/`, training `metrics.json`, and saved `checkpoint-*/trainer_state.json` as applicable |
-| Timing and offline measurements | `outputs/pilot/timing_k100_b{1,4}.json`, `outputs/emb/clip-vit-b32/microlens/meta.json`, and `outputs/final/neighbors.meta.json` |
+| Merged validation metrics and ranks | `outputs/final/val/<run>/{metrics.json,ranks.jsonl}` and aggregate `outputs/final/validation.csv` |
+| Lab HaNoRec originals and SHA-256 files | `outputs/handoffs/hanorec_2025/` |
+| Lab HaNoRec scoring and weights | `outputs/final/scoring/hanorec_*_2025/` and `outputs/final/hanorec_*_2025/` with final adapters, run settings, and training metrics |
+| HaNoRec paired comparisons | `outputs/final/paired_hanorec_gain_random_2025.json`, `paired_hanorec_gain_retrieved_2025.json`, and `paired_hanorec_sampling_2025.json` in the same directory |
+| Original EC2 logs, weights, scores, and measurements | Under `mmrr-aws-20261204_045227/outputs/`, including the shared `final/sft_random_2025/adapter/`, `final/scoring/`, `pilot/timing_k100_b{1,4}.json`, `emb/clip-vit-b32/microlens/meta.json`, and `final/neighbors.meta.json` |
 | Exact code revision and experiment settings | `33a0bb6ba053b71447eabf76eca2b261e9cb1222`, [experiment matrix](../configs/final_experiments.json), and [runbook](../docs/final_pipeline.md) |
 | Frozen validation list | [Natural Top-100 manifest](../manifests/microlens/val_interest_max_last_025_a0p5_top100.jsonl) with SHA-256 `3e656de7a6c7620ca3c4a42201f1f0c55ef532b8cbe6dab0e66761b2ae516b12` |
 | Shared training list | `outputs/final/train.jsonl` with SHA-256 `71567b48d9a0eaeddd71586a58e75743addc10f1a9d0613fdfd3323d5fd202cc` |
 | Processed data archive | `data-mllmrec.zip` with SHA-256 `ed91b97921e548a34630a119ba3d3352af2b5cb1fdf8c8b9a659094daa2df55a` |
 | Midterm retrieval and diagnostic results | [Retrieval comparisons](retrieval/history-interest-top100-comparison.csv) and [zero-shot reranking report](rerank/interest100-rerank-report.md) |
 
-The proposal's §3.3 defines the intended evaluation and efficiency endpoints. The midterm report's §§4–6 document the pre-training baseline and diagnostic settings. Use `pipeline.py compare` with two rank files to reproduce paired differences and `pipeline.py report` with the `val/` directory to aggregate the available seeds. The older `validation_*.csv` in this export predates the 2026 rows. The tables above use individual evaluation files.
+The proposal's §3.3 defines the intended evaluation and efficiency endpoints. The midterm report's §§4–6 document the pre-training baseline and diagnostic settings. Use `pipeline.py compare` with two rank files to reproduce paired differences and `pipeline.py report` with the merged `outputs/final/val/` directory to aggregate the available seeds. The tables above use individual evaluation files.
