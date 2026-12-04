@@ -1,0 +1,47 @@
+{
+  "baseline_sha256": "37a8828b1331e2a4e440dcb21eddad04eaf50a88c94b41189c762d785e079b43",
+  "variant_sha256": "df7bd9104301370fcdaf92054a7e43f4b872f2151260309e0ab2f31090bcdb40",
+  "samples": 2000,
+  "seed": 2025,
+  "metrics": {
+    "HR@3": {
+      "difference": -0.0008,
+      "ci95": [
+        -0.0038,
+        0.002
+      ]
+    },
+    "HR@10": {
+      "difference": -0.0036,
+      "ci95": [
+        -0.0066,
+        -0.0006
+      ]
+    },
+    "NDCG@3": {
+      "difference": -0.0011214421478571253,
+      "ci95": [
+        -0.0033047438028571663,
+        0.0010480455571964136
+      ]
+    },
+    "NDCG@10": {
+      "difference": -0.0022109942621475866,
+      "ci95": [
+        -0.0038380020928694605,
+        -0.0005747598476385697
+      ]
+    }
+  },
+  "git_commit": "b05da56b9ce332a99664e0b713a3d03926b1af28",
+  "created_at": "2026-12-04T22:03:21+00:00",
+  "versions": {
+    "torch": "2.5.1",
+    "transformers": null,
+    "vllm": null,
+    "qwen-vl-utils": null,
+    "peft": null,
+    "accelerate": null,
+    "numpy": "2.0.1"
+  }
+}

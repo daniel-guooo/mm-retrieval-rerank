@@ -1,0 +1,58 @@
+[
+  {
+    "run": "dpo_random_2025",
+    "adapter_fingerprint": "6c54a4cc8f9efba08b65abfd3427799f7e67c1fba070a9a8a6a4c55a39ab19a4",
+    "archive": "dpo_random_2025.tar.gz",
+    "sha256": "e7bc0f3b5c403046c6c6a50fa645467051a2864dd1d98e09b199c5d4f5ddfe71",
+    "bytes": 55438467
+  },
+  {
+    "run": "dpo_retrieved_2025",
+    "adapter_fingerprint": "fbbb503a9a3c877af9ac8f43abb96d3e45dff4373ccd4b4246e5483e829f4307",
+    "archive": "dpo_retrieved_2025.tar.gz",
+    "sha256": "781e53f3455e0fa45db539b2a508aad456e51ca0fc83eeb1c0d67d6cc52e7cac",
+    "bytes": 55466557
+  },
+  {
+    "run": "hanorec_random_2025",
+    "adapter_fingerprint": "f19e25fde1fb27e79e0889505ee0ca4a4a0a91bdd99cd7fe451f7b31eb35d67b",
+    "archive": "hanorec_random_2025.tar.gz",
+    "sha256": "cae1b82d2435536a97f5623914d38859b4c7820239cf2753e4e35f48cc0187ab",
+    "bytes": 55416473
+  },
+  {
+    "run": "hanorec_retrieved_2025",
+    "adapter_fingerprint": "cadf5b3b41cce054d244e72de80f492f006ba133fec0ef60879aba37aa657f28",
+    "archive": "hanorec_retrieved_2025.tar.gz",
+    "sha256": "c9205f84fbdb0161c72a7c107108b0d69f80f1c992558dca24bfcba758b2ac97",
+    "bytes": 55418250
+  },
+  {
+    "run": "sft_random_2025",
+    "adapter_fingerprint": "6c46ad4bd24afe666b07f0a46ff9d80c109c17941bc647d41136f9f4215d2721",
+    "archive": "sft_random_2025.tar.gz",
+    "sha256": "2411d7c0aa121ed198ffdb8a431a6020965ed5eaaab75a10ecdc90002b9a0544",
+    "bytes": 55497804
+  },
+  {
+    "run": "sft_random_2026",
+    "adapter_fingerprint": "f71fbe54eacb7ecda675b2ac76287fd5de161ed7bc59250a94634342ead77f83",
+    "archive": "sft_random_2026.tar.gz",
+    "sha256": "a0cd19955a9d4cff4c105850e6a1058166f3b623c8fda34796ff709af99bdc55",
+    "bytes": 55497007
+  },
+  {
+    "run": "sft_retrieved_2025",
+    "adapter_fingerprint": "800c7c0842154563d60492362f2ae275a34cb4936eef08c7b6dd91f6db1033fe",
+    "archive": "sft_retrieved_2025.tar.gz",
+    "sha256": "0c9dd001a21b21e33baa6aeec900fbbdd5be6a2d2b4449369e52230eb6eba1c4",
+    "bytes": 55500713
+  },
+  {
+    "run": "sft_retrieved_2026",
+    "adapter_fingerprint": "5a5ff3c57503348946249eb28d67cd68a5d2fd35e453689af95e800789570d2e",
+    "archive": "sft_retrieved_2026.tar.gz",
+    "sha256": "6e34afbb339594b787ac9a906e37e97e2a3fdd11329224ba3fa3f03e792fcc9d",
+    "bytes": 55494976
+  }
+]

@@ -65,3 +65,7 @@ To reproduce the merged validation summary, run `pipeline.py report` with `--res
 | `scripts/pipeline.py`, `src/mmrr/eval/` | Entry points for training, scoring, comparison, aggregation, and the recommendation demo |
 | `manifests/microlens/`, `configs/` | Fixed candidate manifests and the experiment matrix |
 | `reports/` | Validation analysis, historical retrieval and reranking experiments, results template |
+
+## Validation artifacts and model downloads
+
+See [validation artifacts](reports/artifacts/microlens/README.md) for metrics, paired ranks, scores, settings, verification and missing-file notes. Download eight formal LoRA adapter archives and SHA-256 checksums from the [GitHub Release](https://github.com/daniel-guooo/mm-retrieval-rerank/releases/tag/microlens-artifacts-20261204).

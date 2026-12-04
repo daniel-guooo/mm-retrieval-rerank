@@ -1,0 +1,23 @@
+{
+  "train_runtime": 25565.6931,
+  "train_samples_per_second": 3.52,
+  "train_steps_per_second": 0.147,
+  "total_flos": 9.666234047097078e+17,
+  "train_loss": 0.19872012672424316,
+  "epoch": 1.0,
+  "seconds_setup": 32.241675758967176,
+  "peak_allocated_bytes": 11245686272,
+  "gpu": "NVIDIA GeForce RTX 3080",
+  "adapter_sha256": "cadf5b3b41cce054d244e72de80f492f006ba133fec0ef60879aba37aa657f28",
+  "git_commit": "33a0bb6ba053b71447eabf76eca2b261e9cb1222",
+  "created_at": "2026-12-04T08:16:56+00:00",
+  "versions": {
+    "torch": "2.7.1+cu128",
+    "transformers": "4.49.0",
+    "vllm": null,
+    "qwen-vl-utils": "0.0.10",
+    "peft": "0.14.0",
+    "accelerate": "1.4.0",
+    "numpy": "1.26.4"
+  }
+}

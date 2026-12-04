@@ -65,3 +65,7 @@ python scripts/pipeline.py evaluate --manifest manifests/microlens/val_interest_
 | `scripts/pipeline.py`、`src/mmrr/eval/` | 训练、评分、比较、汇总和推荐演示入口 |
 | `manifests/microlens/`、`configs/` | 固定候选清单和实验矩阵 |
 | `reports/` | 验证分析、召回和重排历史实验、结果模板 |
+
+## 实验结果与模型下载
+
+已整理的验证指标、配对排名、评分和训练配置见 [实验文件](reports/artifacts/microlens/README.md)。该目录说明了替代编号格式、完整性检查和缺失文件。8 个正式 LoRA adapter 及 SHA-256 校验文件见 [GitHub Release](https://github.com/daniel-guooo/mm-retrieval-rerank/releases/tag/microlens-artifacts-20261204)。

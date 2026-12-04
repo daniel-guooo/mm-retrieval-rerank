@@ -1,0 +1,49 @@
+{
+  "config": {
+    "stage": "sft",
+    "model": "Qwen/Qwen2.5-VL-3B-Instruct",
+    "revision": "66285546d2b821cf421d4f5eb2576359d3770cd3",
+    "precision": "bf16",
+    "seed": 2026,
+    "batch_size": 2,
+    "accumulation": 8,
+    "epochs": 1.0,
+    "max_steps": -1,
+    "save_steps": 100,
+    "lr": 0.0001,
+    "rank": 8,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "beta": 0.1,
+    "sigma": 0.05,
+    "max_tokens": 4096,
+    "example_sha256": "5c91fde6967d3121e76a12d506786959eb726785e31274811c40fc901b92ca45",
+    "dataset": "microlens",
+    "strategy": "random",
+    "sampling_seed": 2026,
+    "sft_adapter_sha256": null,
+    "prompt": {
+      "prompt": "onerec@v1",
+      "template": "onerec",
+      "history_images": false,
+      "candidate_image": true,
+      "min_pixels": 50176,
+      "max_pixels": 200704
+    },
+    "n_examples": 90000,
+    "titles_sha256": "244aad5380cbbe0fb43458cfcda5ebe820f534384602f80a64dbbcd07dd30e49"
+  },
+  "examples": "<local-path>",
+  "sft_adapter": null,
+  "git_commit": "33a0bb6ba053b71447eabf76eca2b261e9cb1222",
+  "created_at": "2026-12-01T11:10:57+00:00",
+  "versions": {
+    "torch": "2.7.1+cu128",
+    "transformers": "4.49.0",
+    "vllm": null,
+    "qwen-vl-utils": "0.0.10",
+    "peft": "0.14.0",
+    "accelerate": "1.4.0",
+    "numpy": "1.26.4"
+  }
+}

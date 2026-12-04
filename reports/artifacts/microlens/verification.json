@@ -1,0 +1,36 @@
+{
+  "checks": [
+    "clip: 5000 ranks reproduce all four ranking metrics",
+    "dpo_random_2025: 5000 ranks reproduce all four ranking metrics",
+    "dpo_random_2025: 499 raw score rows reproduce ranks; adapter fingerprint matches scoring",
+    "dpo_retrieved_2025: 5000 ranks reproduce all four ranking metrics",
+    "dpo_retrieved_2025: 499 raw score rows reproduce ranks; adapter fingerprint matches scoring",
+    "fusion: 5000 ranks reproduce all four ranking metrics",
+    "hanorec_random_2025: 5000 ranks reproduce all four ranking metrics",
+    "hanorec_random_2025: 499 raw score rows reproduce ranks; adapter fingerprint matches scoring",
+    "hanorec_retrieved_2025: 5000 ranks reproduce all four ranking metrics",
+    "hanorec_retrieved_2025: 499 raw score rows reproduce ranks; adapter fingerprint matches scoring",
+    "sft_random_2025: 5000 ranks reproduce all four ranking metrics",
+    "sft_random_2025: 499 raw score rows reproduce ranks; adapter fingerprint matches scoring",
+    "sft_random_2026: 5000 ranks reproduce all four ranking metrics",
+    "sft_retrieved_2025: 5000 ranks reproduce all four ranking metrics",
+    "sft_retrieved_2025: 499 raw score rows reproduce ranks; adapter fingerprint matches scoring",
+    "sft_retrieved_2026: 5000 ranks reproduce all four ranking metrics",
+    "sft_retrieved_2026: 499 raw score rows reproduce ranks; adapter fingerprint matches scoring",
+    "zero_shot: 5000 ranks reproduce all four ranking metrics"
+  ],
+  "missing": [
+    "sft_random_2026: training metrics.json unavailable",
+    "sft_random_2026: raw scores and scoring metadata unavailable"
+  ],
+  "models": 8,
+  "validation_runs": 11,
+  "scores_runs": 7,
+  "notes": [
+    "Source checksums retained separately after publication transformation.",
+    "User tokens shared across runs; item IDs replaced by per-query candidate positions.",
+    "Pseudonymization is not a guarantee against linkage to existing public manifests.",
+    "Full-model GPU inference was not rerun.",
+    "Training runtime after resume may cover only the resumed segment."
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "train_runtime": 31111.229,
+  "train_samples_per_second": 2.893,
+  "train_steps_per_second": 0.181,
+  "total_flos": 9.4356904676642e+17,
+  "train_loss": 0.32223027951982286,
+  "epoch": 1.0,
+  "seconds_setup": 20.465968748001615,
+  "peak_allocated_bytes": 9991282176,
+  "gpu": "NVIDIA L40S",
+  "adapter_sha256": "5a5ff3c57503348946249eb28d67cd68a5d2fd35e453689af95e800789570d2e",
+  "git_commit": "33a0bb6ba053b71447eabf76eca2b261e9cb1222",
+  "created_at": "2026-12-03T14:50:36+00:00",
+  "versions": {
+    "torch": "2.5.1+cu124",
+    "transformers": "4.49.0",
+    "vllm": null,
+    "qwen-vl-utils": "0.0.10",
+    "peft": "0.14.0",
+    "accelerate": "1.4.0",
+    "numpy": "1.26.4"
+  }
+}

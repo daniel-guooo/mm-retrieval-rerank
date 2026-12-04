@@ -1,0 +1,57 @@
+{
+  "n_users": 5000,
+  "n_scored": 499,
+  "n_hits": 499,
+  "k": 100,
+  "candidate_recall": 0.0998,
+  "catalog_items_retrieved": 15573,
+  "catalog_coverage": null,
+  "retrieval": {
+    "HR@3": 0.0128,
+    "HR@10": 0.0302,
+    "NDCG@3": 0.010076090915714413,
+    "NDCG@10": 0.016070867797523963
+  },
+  "conditional_retrieval": {
+    "HR@3": 0.1282565130260521,
+    "HR@10": 0.3026052104208417,
+    "NDCG@3": 0.10096283482679774,
+    "NDCG@10": 0.16103073945414792
+  },
+  "ranking": {
+    "HR@3": 0.0272,
+    "HR@10": 0.0502,
+    "NDCG@3": 0.02079980993000022,
+    "NDCG@10": 0.028839845561828885
+  },
+  "conditional_ranking": {
+    "HR@3": 0.2725450901803607,
+    "HR@10": 0.503006012024048,
+    "NDCG@3": 0.20841492915831886,
+    "NDCG@10": 0.28897640843515915
+  },
+  "recall": {
+    "Recall@10": 0.0302,
+    "Recall@20": 0.045,
+    "Recall@50": 0.0714,
+    "Recall@100": 0.0998
+  },
+  "dataset": "microlens",
+  "split": "val",
+  "n_users_in_split": 5000,
+  "candidate_sha256": "3e656de7a6c7620ca3c4a42201f1f0c55ef532b8cbe6dab0e66761b2ae516b12",
+  "git_commit": "33a0bb6ba053b71447eabf76eca2b261e9cb1222",
+  "created_at": "2026-12-01T20:26:20+00:00",
+  "versions": {
+    "torch": "2.7.1+cu128",
+    "transformers": "4.49.0",
+    "vllm": null,
+    "qwen-vl-utils": "0.0.10",
+    "peft": "0.14.0",
+    "accelerate": "1.4.0",
+    "numpy": "1.26.4"
+  },
+  "source_ranks_sha256": "c13897f3e90f87fec124e79a56ff7af0d3411b54288e9fe0eb44bbc875f1bec6",
+  "ranks_sha256": "80b12d452e6e1f86622931c6542affb212667478eaadefbc0438850e92e27d3c",
+  "source_score_sha256": "b39fb0e2117c5666fb8f89939f0f23e025447418c663163fee2a505a9ad2a5a3"
+}
