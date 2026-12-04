@@ -1,29 +1,29 @@
 # Retrieval-Augmented Multimodal Reranking
 
-**中文** | [English](README_EN.md)
+**English** | [中文](README_ZH.md)
 
-CMU 18-794 课程项目。在 HaNoRec 发布的 MicroLens 子集上，用冻结的 CLIP 从全库召回候选，再用 Qwen2.5-VL-3B-Instruct 对候选逐个打分，预测用户下一次观看的短视频。项目比较全库随机负例和召回负例，并在同一套候选上评估 SFT、DPO 和 HaNoRec 改法。
+A CMU 18-794 course project. On the MicroLens subset released with HaNoRec, a frozen CLIP model retrieves candidates from the full catalog, and Qwen2.5-VL-3B-Instruct then scores each candidate individually to predict the next short video a user will watch. The project compares random full-catalog negatives with retrieved negatives, and evaluates SFT, DPO, and a HaNoRec-style variant on the same candidate sets.
 
 <p align="center">
-  <img src="reports/figures/pipeline_overview.jpg" alt="系统流程：冻结 CLIP 召回、Qwen2.5-VL 逐候选重排与重排器训练" width="100%">
+  <img src="reports/figures/pipeline_overview.jpg" alt="Pipeline: frozen CLIP retrieval, pointwise Qwen2.5-VL reranking, and reranker adaptation" width="100%">
 </p>
-<p align="center"><b>图 1.</b> 系统流程。(a) 冻结的 CLIP 编码器融合标题和图像向量，按 0.75 × 最佳历史匹配 + 0.25 × 最近一次匹配召回 Top-100 候选，并排除历史物品。(b) Qwen2.5-VL-3B 读取有序历史标题和单个候选的标题与图像，以 <code>log P(Yes) − log P(No)</code> 排序。(c) 仅训练阶段：用随机或召回负例做 LoRA SFT，再做 DPO 或 HaNoRec 式训练。</p>
+<p align="center"><b>Figure 1.</b> System overview. (a) Frozen CLIP encoders fuse title and image embeddings and retrieve the Top-100 candidates by 0.75 × best history match + 0.25 × latest match, excluding history items. (b) Qwen2.5-VL-3B reads the ordered history titles plus one candidate's title and image, and ranks candidates by <code>log P(Yes) − log P(No)</code>. (c) Training only: LoRA SFT on random or retrieved negatives, followed by DPO or HaNoRec-style training.</p>
 
-## 方法
+## Method
 
-1. **全库召回。** 缓存 19,220 个物品的 CLIP ViT-B/32 标题和图像向量。对每个候选，用其与历史物品的最大相似度和最近一次交互的相似度按 0.75 / 0.25 加权。主实验使用固定的自然 Top-100 候选。
-2. **逐候选重排。** Qwen 输入最近最多五个历史标题，以及一个候选的标题和图像，用 `log P(Yes) − log P(No)` 排序。正式训练固定 18,000 位训练用户，每人构造 1 正 4 负。两组负例都排除用户在训练序列中的全部已观测物品。召回组从原始 Top-50 中采样。
-3. **训练对照。** 两组 SFT 各从 Qwen 基础模型出发。每个种子的两组 DPO 和两组 HaNoRec 共用该种子的 SFT random adapter 作为初始化和冻结参考。HaNoRec 增加基于全库近邻分布的 HaRS 和 LoRA 噪声正则 NoDO。
+1. **Full-catalog retrieval.** CLIP ViT-B/32 title and image embeddings are cached for all 19,220 items. Each candidate is scored by a 0.75 / 0.25 weighting of its maximum similarity to any history item and its similarity to the most recent interaction. The main experiments use a fixed natural Top-100 candidate set.
+2. **Pointwise reranking.** Qwen receives up to five of the most recent history titles together with one candidate's title and image, and candidates are ranked by `log P(Yes) − log P(No)`. Formal training uses a fixed set of 18,000 training users, each with 1 positive and 4 negatives. Both negative groups exclude every item observed in the user's training sequence. The retrieved group samples from the original Top-50.
+3. **Training comparisons.** Both SFT groups start from the Qwen base model. For each seed, the two DPO groups and the two HaNoRec groups share that seed's SFT random adapter as both initialization and frozen reference. HaNoRec adds HaRS, based on the full-catalog nearest-neighbor distribution, and NoDO, a LoRA noise regularizer.
 
-## 已核验的验证结果
+## Verified Validation Results
 
-以下来自 **5,000 名验证用户**，固定候选召回了 **499 个目标**。表中是端到端指标，4,501 个召回未命中均计零。CLIP 的 Recall@10 / 20 / 50 / 100 分别为 **3.02% / 4.50% / 7.14% / 9.98%**。
+The results below come from **5,000 validation users**; the fixed candidate sets recall **499 targets**. All metrics are end-to-end, with the 4,501 retrieval misses counted as zero. CLIP Recall@10 / 20 / 50 / 100 is **3.02% / 4.50% / 7.14% / 9.98%**.
 
-| 方法 | 训练种子 | HR@3 | HR@10 | NDCG@3 | NDCG@10 |
+| Method | Training seed | HR@3 | HR@10 | NDCG@3 | NDCG@10 |
 |---|---:|---:|---:|---:|---:|
-| CLIP 原顺序 | — | 1.28% | 3.02% | 0.01008 | 0.01607 |
+| CLIP original order | — | 1.28% | 3.02% | 0.01008 | 0.01607 |
 | Zero-shot Qwen | — | 0.82% | 2.44% | 0.00631 | 0.01202 |
-| CLIP / zero-shot 排名融合 | — | 1.28% | 3.02% | 0.01008 | 0.01607 |
+| CLIP / zero-shot rank fusion | — | 1.28% | 3.02% | 0.01008 | 0.01607 |
 | SFT · random | 2025 | 2.60% | 4.96% | 0.01971 | 0.02817 |
 | SFT · retrieved | 2025 | 1.20% | 2.74% | 0.00895 | 0.01409 |
 | DPO · random | 2025 | 2.58% | 5.24% | 0.01992 | 0.02952 |
@@ -31,34 +31,34 @@ CMU 18-794 课程项目。在 HaNoRec 发布的 MicroLens 子集上，用冻结�
 | SFT · random | 2026 | 2.72% | 5.02% | 0.02080 | 0.02884 |
 | SFT · retrieved | 2026 | 1.28% | 2.74% | 0.01059 | 0.01581 |
 
-- **随机负例表现更好。** SFT random 在 2025 和 2026 都比 SFT retrieved 有更高的 NDCG@10，差值分别为 **+0.01408** 和 **+0.01303**，两个配对 bootstrap 95% 区间均高于零。2025 两组 DPO 的相同对照也支持 random（**+0.01095**）。2026 的 SFT random 和 SFT retrieved 在不同 GPU 环境训练，复现结果需带上这个条件。
-- **当前最高点估计是 DPO random 2025。** HR@10 为 **5.24%**，NDCG@10 为 **0.02952**。相对其 SFT random 起点，NDCG@10 增量为 **+0.00135**，95% 区间 **[−0.00030, +0.00311]**，仍不足以确认 DPO 的额外收益。
-- **召回和重排各有瓶颈。** 90.02% 的目标未进入候选集。在已召回的 499 人中，DPO random 2025 的条件 HR@10 从 CLIP 的 **30.26%** 提高到 **52.51%**。在 L40S 的 Top-100 单查询试测中，候选 batch 1 的 CPU 召回 P50 约 **6.15 毫秒**，Qwen 重排 P50 约 **12.83 秒**。
+- **Random negatives perform better.** SFT random achieves higher NDCG@10 than SFT retrieved for both seeds 2025 and 2026, by **+0.01408** and **+0.01303** respectively, and both paired-bootstrap 95% intervals lie above zero. The same comparison between the two 2025 DPO groups also favors random (**+0.01095**). The 2026 SFT random and SFT retrieved runs were trained in different GPU environments, so reproductions should note this condition.
+- **The current best point estimate is DPO random 2025.** It reaches **5.24%** HR@10 and **0.02952** NDCG@10. Relative to its SFT random starting point, the NDCG@10 gain is **+0.00135** with a 95% interval of **[−0.00030, +0.00311]**, which is not yet enough to confirm an additional benefit from DPO.
+- **Retrieval and reranking each have a bottleneck.** 90.02% of targets never enter the candidate set. Among the 499 users whose target was retrieved, DPO random 2025 raises conditional HR@10 from CLIP's **30.26%** to **52.51%**. In a single-query Top-100 trial on an L40S with candidate batch size 1, CPU retrieval P50 is about **6.15 ms** and Qwen reranking P50 is about **12.83 s**.
 
-这份快照可核验 **6 个已训练、已验证的实验组**。HaNoRec 正式验证、其余训练种子和冻结测试集结果待补。完整的召回分层、条件指标、配对分析、耗时及复现记录见 [MicroLens 实验报告](reports/microlens_validation_report.md)。
+This snapshot verifies **6 trained and validated experiment groups**. Formal HaNoRec validation, the remaining training seeds, and frozen test-set results are still pending. Full retrieval stratification, conditional metrics, paired analyses, timing, and reproduction records are in the [MicroLens validation report](reports/microlens_validation_report.md).
 
-## 运行与复算
+## Running and Reproducing
 
-- [MicroLens 运行手册](docs/final_pipeline.md) 包含单卡环境、训练、断点续跑、评分和测试。
-- [数据和输出接口](docs/interfaces.md) 说明 `MMRR_DATA_ROOT` 和 `MMRR_OUTPUT_ROOT` 的目录约定。
-- [Qwen 重排交接指南](docs/qwen_lab_handoff.md) 保留已归档的候选设置。复算可从 [自然候选零样本分数](reports/rerank/interest100_hits/val.jsonl) 开始。
-- [最终结果模板](reports/final_results_template.md) 用于在完整种子结果和测试结果齐备后填写。
+- The [MicroLens runbook](docs/final_pipeline.md) covers the single-GPU environment, training, resuming from checkpoints, scoring, and testing.
+- The [data and output interfaces](docs/interfaces.md) describe the directory conventions for `MMRR_DATA_ROOT` and `MMRR_OUTPUT_ROOT`.
+- The [Qwen reranking handoff guide](docs/qwen_lab_handoff.md) preserves the archived candidate settings. Reproduction can start from the [zero-shot scores on natural candidates](reports/rerank/interest100_hits/val.jsonl).
+- The [final results template](reports/final_results_template.md) is to be filled in once all seed and test results are available.
 
-在仓库根目录可用 CPU 复算归档基线。输出目录需选一个尚未使用的路径。
+The archived baseline can be recomputed on CPU from the repository root. Choose an output directory that has not been used before.
 
 ```bash
 python -m pip install -e . numpy pillow
 python scripts/pipeline.py evaluate --manifest manifests/microlens/val_interest_max_last_025_a0p5_top100.jsonl --scores reports/rerank/interest100_hits/val.jsonl --catalog-size 19220 --output outputs/archive_check
 ```
 
-对已解包的实验快照运行 `pipeline.py report` 时，将 `--results` 指向其中的 `outputs/final/val`。报告目录、权重和训练日志的位置见 [产物索引](reports/microlens_validation_report.md#artifact-index)。
+When running `pipeline.py report` on an unpacked experiment snapshot, point `--results` at its `outputs/final/val`. The locations of report directories, weights, and training logs are listed in the [artifact index](reports/microlens_validation_report.md#artifact-index).
 
-## 仓库导航
+## Repository Guide
 
-| 路径 | 内容 |
+| Path | Contents |
 |---|---|
-| `src/mmrr/data/`、`src/mmrr/models/` | 数据加载、候选提示词、CLIP 编码、Qwen 打分 |
-| `src/mmrr/train.py`、`src/mmrr/hars.py` | LoRA 训练、DPO 和 HaNoRec、HaRS 近邻预处理 |
-| `scripts/pipeline.py`、`src/mmrr/eval/` | 训练、评分、比较、汇总和推荐演示入口 |
-| `manifests/microlens/`、`configs/` | 固定候选清单和实验矩阵 |
-| `reports/` | 验证分析、召回和重排历史实验、结果模板 |
+| `src/mmrr/data/`, `src/mmrr/models/` | Data loading, candidate prompts, CLIP encoding, Qwen scoring |
+| `src/mmrr/train.py`, `src/mmrr/hars.py` | LoRA training, DPO and HaNoRec, HaRS nearest-neighbor preprocessing |
+| `scripts/pipeline.py`, `src/mmrr/eval/` | Entry points for training, scoring, comparison, aggregation, and the recommendation demo |
+| `manifests/microlens/`, `configs/` | Fixed candidate manifests and the experiment matrix |
+| `reports/` | Validation analysis, historical retrieval and reranking experiments, results template |
