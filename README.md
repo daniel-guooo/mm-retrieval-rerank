@@ -1,6 +1,13 @@
 # Retrieval-Augmented Multimodal Reranking
 
+**中文** | [English](README_EN.md)
+
 CMU 18-794 课程项目。在 HaNoRec 发布的 MicroLens 子集上，用冻结的 CLIP 从全库召回候选，再用 Qwen2.5-VL-3B-Instruct 对候选逐个打分，预测用户下一次观看的短视频。项目比较全库随机负例和召回负例，并在同一套候选上评估 SFT、DPO 和 HaNoRec 改法。
+
+<p align="center">
+  <img src="reports/figures/pipeline_overview.jpg" alt="系统流程：冻结 CLIP 召回、Qwen2.5-VL 逐候选重排与重排器训练" width="100%">
+</p>
+<p align="center"><b>图 1.</b> 系统流程。(a) 冻结的 CLIP 编码器融合标题和图像向量，按 0.75 × 最佳历史匹配 + 0.25 × 最近一次匹配召回 Top-100 候选，并排除历史物品。(b) Qwen2.5-VL-3B 读取有序历史标题和单个候选的标题与图像，以 <code>log P(Yes) − log P(No)</code> 排序。(c) 仅训练阶段：用随机或召回负例做 LoRA SFT，再做 DPO 或 HaNoRec 式训练。</p>
 
 ## 方法
 
