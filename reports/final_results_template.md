@@ -1,5 +1,7 @@
 # MicroLens 最终实验记录
 
+冻结测试集和完整种子矩阵齐备后填写此表。已核验的验证结果、配对区间和当前进度见 [MicroLens 实验报告](microlens_validation_report.md)。
+
 ## 数据与共同配置
 
 | 项目 | 记录 |

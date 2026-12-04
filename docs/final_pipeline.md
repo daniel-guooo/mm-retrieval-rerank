@@ -90,13 +90,15 @@ done
 
 ## 3. 正式训练与验证
 
+[已核验的验证结果与配对分析](../reports/microlens_validation_report.md) 对应下方的 18,000 位训练用户预算。不同种子复用同一份训练候选清单，并分别生成训练样本。
+
 主实验固定原始自然验证清单。训练候选与验证候选都用同样的全库兴趣公式。可先重建一份验证清单核对；新硬件重编码时，记录因浮点精度或 CLIP 版本导致的变化。正式实验统一使用同一份验证清单。
 
 ```bash
 R="$MMRR_OUTPUT_ROOT/final"
 V=manifests/microlens/val_interest_max_last_025_a0p5_top100.jsonl
 ARCHIVE=reports/rerank/interest100_hits/val.jsonl
-python scripts/pipeline.py candidates --split train --output "$R/train.jsonl"
+python scripts/pipeline.py candidates --split train --max-users 18000 --output "$R/train.jsonl"
 python scripts/pipeline.py evaluate --manifest "$V" --catalog-size 19220 --popularity --output "$R/val/clip"
 python scripts/pipeline.py evaluate --manifest "$V" --scores "$ARCHIVE" --output "$R/val/zero_shot"
 python scripts/pipeline.py fuse --manifest "$V" --scores "$ARCHIVE" --output "$R/fusion_val.jsonl"
@@ -112,7 +114,7 @@ python scripts/pipeline.py prepare --manifest "$R/train.jsonl" --seed "$SEED" --
 for neg in random retrieved; do
   NAME="sft_${neg}_$SEED"
   python scripts/pipeline.py train --stage sft --examples "$E/$neg.jsonl" --model "$QWEN_MODEL" \
-    --seed "$SEED" --batch-size 1 --accumulation 16 --output "$R/$NAME"
+    --seed "$SEED" --batch-size 2 --accumulation 8 --epochs 1 --lr 1e-4 --save-steps 100 --output "$R/$NAME"
   python scripts/pipeline.py score --manifest "$V" --model "$QWEN_MODEL" --hits-only \
     --sft-adapter "$R/$NAME/adapter" --output "$R/scoring/$NAME"
   python scripts/pipeline.py evaluate --manifest "$V" --scores "$R/scoring/$NAME/scores.jsonl" \
@@ -136,7 +138,8 @@ for neg in random retrieved; do
     if [ "$stage" = hanorec ]; then EXAMPLES="$R/${neg}_hars_$SEED.jsonl"; fi
     NAME="${stage}_${neg}_$SEED"
     python scripts/pipeline.py train --stage "$stage" --examples "$EXAMPLES" --model "$QWEN_MODEL" \
-      --sft-adapter "$PARENT" --seed "$SEED" --batch-size "$BATCH" --accumulation "$ACCUM" --output "$R/$NAME"
+      --sft-adapter "$PARENT" --seed "$SEED" --batch-size "$BATCH" --accumulation "$ACCUM" \
+      --epochs 1 --lr 1e-4 --save-steps 100 --output "$R/$NAME"
     python scripts/pipeline.py score --manifest "$V" --model "$QWEN_MODEL" --hits-only \
       --sft-adapter "$PARENT" --adapter "$R/$NAME/adapter" --output "$R/scoring/$NAME"
     python scripts/pipeline.py evaluate --manifest "$V" --scores "$R/scoring/$NAME/scores.jsonl" \
