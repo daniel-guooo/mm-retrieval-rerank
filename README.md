@@ -2,6 +2,17 @@
 
 **中文** | [English](README_EN.md)
 
+<p align="center">
+  <strong>Paper</strong> (Coming soon) &nbsp;|&nbsp;
+  <a href="https://daniel-guooo.github.io/mm-retrieval-rerank/">Interactive Demo</a> &nbsp;|&nbsp;
+  <a href="https://github.com/daniel-guooo/mm-retrieval-rerank/releases/tag/microlens-artifacts-20261204">Models</a>
+</p>
+<p align="center">
+  <a href="https://daniel-guooo.github.io/mm-retrieval-rerank/"><img src="reports/figures/demo-preview.jpg" alt="Notflex interactive movie recommendation pipeline demo" width="100%"></a>
+</p>
+
+纯前端流程演示：使用电影标签启发式生成展示结果，不运行 CLIP/Qwen，也不代表 MicroLens 实验预测。首次上线需要仓库所有者在 Settings → Pages 中将 Source 设置为 GitHub Actions。
+
 CMU 18-794 课程项目。在 HaNoRec 发布的 MicroLens 子集上，用冻结的 CLIP 从全库召回候选，再用 Qwen2.5-VL-3B-Instruct 对候选逐个打分，预测用户下一次观看的短视频。项目比较全库随机负例和召回负例，并在同一套候选上评估 SFT、DPO 和 HaNoRec 改法。
 
 <p align="center">
