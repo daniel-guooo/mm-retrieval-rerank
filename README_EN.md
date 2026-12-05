@@ -2,7 +2,7 @@
 
 [中文](README.md) | **English**
 
-Paper | [Interactive Demo](https://daniel-guooo.github.io/mm-retrieval-rerank/) | [Models](https://github.com/daniel-guooo/mm-retrieval-rerank/releases/tag/microlens-artifacts-20261204)
+Paper | Interactive Demo (Coming Soon) | [Models](https://github.com/daniel-guooo/mm-retrieval-rerank/releases/tag/microlens-artifacts-20261204)
 
 A CMU 18-794 course project. On the MicroLens subset released with HaNoRec, a frozen CLIP model retrieves candidates from the full catalog, and Qwen2.5-VL-3B-Instruct then scores each candidate individually to predict the next short video a user will watch. The project compares random full-catalog negatives with retrieved negatives, and evaluates SFT, DPO, and a HaNoRec-style variant on the same candidate sets.
 
