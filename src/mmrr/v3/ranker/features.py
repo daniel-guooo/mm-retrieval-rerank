@@ -127,6 +127,22 @@ class ContentUserModel:
         return scores, None
 
 
+DEFAULT_POOL_RRF = {"constant": 60.0, "weights": {}}   # WS5 pool_v1: equal-weight RRF over the six routes
+
+
+def rrf_scores(route_ranks: dict, n: int, spec: dict | None = None) -> np.ndarray:
+    """Pool score of each of ``n`` candidates as weighted RRF of its route ranks (1-based; None/0 = miss):
+    sum_r w_r / (constant + rank_r). The ranker recomputes it with the weights of the pool it was trained on,
+    so a serving merge with other weights does not shift the feature."""
+    spec = spec or DEFAULT_POOL_RRF
+    out = np.zeros(n, dtype=np.float64)
+    for route, ranks in (route_ranks or {}).items():
+        r = np.asarray([0 if v is None else v for v in list(ranks)[:n]], dtype=np.float64)
+        w = float((spec.get("weights") or {}).get(route, 1.0))
+        out[:len(r)] += np.where(r > 0, w / (float(spec["constant"]) + np.maximum(r, 1)), 0.0)
+    return out
+
+
 def route_names(routes) -> list[str]:
     return ["pool_score", "pool_rank_log", "routes_hit", "best_rank_log",
             *[f"{route}_{part}" for route in routes for part in ("rank_log", "score", "hit")]]

@@ -549,3 +549,22 @@ def test_decomposition_counts_new_kept_dropped_on_a_ws5_pool():
     assert out["by_pool_rank"][">400"] == {"targets": 1, "new": 1}
     assert out["by_route"]["cf"] == {"targets": 2, "new": 1, "dropped": 1}
     assert out["by_routes"]["seq+cf"] == {"targets": 1, "dropped": 1}
+
+
+def test_pool_score_is_recomputed_with_the_training_pool_weights():
+    from types import SimpleNamespace
+
+    from mmrr.v3.ranker.scoring import RankerScorer
+
+    ranks = {"seq": [1, None, 3], "cf": [2, 1, None]}
+    equal = F.rrf_scores(ranks, 3)
+    assert np.allclose(equal, [1 / 61 + 1 / 62, 1 / 61, 1 / 63])
+    weighted = F.rrf_scores(ranks, 3, {"constant": 60, "weights": {"seq": 8}})
+    assert np.allclose(weighted, [8 / 61 + 1 / 62, 1 / 61, 8 / 63])
+    scorer = RankerScorer.__new__(RankerScorer)
+    scorer.pool_rrf = F.DEFAULT_POOL_RRF
+    pool = SimpleNamespace(items=[5, 6, 7], scores=[9.0, 9.0, 9.0], route_ranks=ranks, route_scores={})
+    row = scorer._row([1, 2], pool)   # a serving merge with other weights does not leak into pool_score
+    assert np.allclose(row["scores"], equal)
+    scorer.pool_rrf = None            # V2-layout models keep the pool's own scores
+    assert scorer._row([1, 2], pool)["scores"] == [9.0, 9.0, 9.0]
