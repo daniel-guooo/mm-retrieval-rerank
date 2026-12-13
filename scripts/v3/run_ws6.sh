@@ -12,7 +12,8 @@
 # Idempotent and restartable: finished steps are skipped, training resumes from last.pt. Everything a seed
 # writes is named after the seed (groups ws6-groups-pool_v2_s{seed}, runs ws6-final-s{seed}[-xfit-fold{k}]),
 # so one container per seed never collides. At the end the runs (without groups/ and last.pt), run records
-# and logs are packed into one tar, its sha256 printed (and both copied to $WS6_RESULTS_DIR when set);
+# and logs are packed into one tar, its sha256 printed (and both copied to $WS6_RESULTS_DIR when set, the
+# tar in 400 MB parts: the shared project folder refuses single files above ~500 MB);
 # on EC2 the instance then shuts down after 20 minutes (WS6_NO_SHUTDOWN=1 skips that).
 #
 # Usage, from the repository root (branch v3):
@@ -31,6 +32,8 @@
 #   artifacts/ws4/${WS6_USER_MODEL_PREFIX}{seed} (full + fold0..4), artifacts/ws5/${WS6_POOL_PREFIX}{seed}
 #   (train/fold{k}.npz, val/candidates.jsonl).
 # Output: $MMRR_OUTPUT_ROOT/ws6_results_s{seeds}.tar (+ .sha256). WS6 publishes ranker_v2_s{seed} from it.
+#   In $WS6_RESULTS_DIR: ws6_results_s{seeds}.tar.part00, .part01, ... + .tar.sha256 + .parts.sha256;
+#   cat ws6_results_s{seeds}.tar.part* > ws6_results_s{seeds}.tar && sha256sum -c ws6_results_s{seeds}.tar.sha256
 # Time on 4 CPU cores, per seed: groups ~15 min, main ranker ~35 min, fold rankers ~75 min, teacher ~40 min,
 # scoring ~10 min (about 3 h); on a GPU the training steps take minutes.
 set -euo pipefail
@@ -179,9 +182,17 @@ done
 rm -rf "$MMRR_OUTPUT_ROOT/ws6_logs" && cp -r "$LOG_DIR" "$MMRR_OUTPUT_ROOT/ws6_logs" && tar -rf "$OUT" -C "$MMRR_OUTPUT_ROOT" ws6_logs
 (cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")" | tee "$(basename "$OUT").sha256")
 if [ -n "${WS6_RESULTS_DIR:-}" ]; then
-  mkdir -p "$WS6_RESULTS_DIR" && cp "$OUT" "$OUT.sha256" "$WS6_RESULTS_DIR/"
-  (cd "$WS6_RESULTS_DIR" && sha256sum -c "$(basename "$OUT").sha256")
-  echo "Copied to $WS6_RESULTS_DIR"
+  # The shared project folder refuses single files above ~500 MB (a seed's tar is ~550 MB): copy the tar in
+  # 400 MB parts plus the parts' checksums, check them there, and check the reassembled stream against .sha256.
+  NAME="$(basename "$OUT")"
+  (cd "$(dirname "$OUT")" && rm -f "$NAME".part* && split -b 400M -d -a 2 "$NAME" "$NAME.part" \
+    && sha256sum "$NAME".part* > "${NAME%.tar}.parts.sha256")
+  mkdir -p "$WS6_RESULTS_DIR" && rm -f "$WS6_RESULTS_DIR/$NAME" "$WS6_RESULTS_DIR/$NAME".part*
+  cp "$OUT".part* "$OUT.sha256" "${OUT%.tar}.parts.sha256" "$WS6_RESULTS_DIR/"
+  (cd "$WS6_RESULTS_DIR" && sha256sum -c "${NAME%.tar}.parts.sha256" \
+    && [ "$(cat "$NAME".part* | sha256sum | cut -d' ' -f1)" = "$(cut -d' ' -f1 "$NAME.sha256")" ] \
+    && echo "$NAME (reassembled): OK")
+  echo "Copied to $WS6_RESULTS_DIR; reassemble with: cat $NAME.part* > $NAME && sha256sum -c $NAME.sha256"
 else
   echo "Copy $OUT and $OUT.sha256 to /mnt/project-files/v3/aws_results/ws6/ (WS6 publishes ranker_v2_s{seed} from it)."
 fi

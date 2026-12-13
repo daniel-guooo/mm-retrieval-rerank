@@ -240,6 +240,8 @@ def coarse_order(cfg, n: int, seq_ranks: np.ndarray, pre_scores: np.ndarray | No
         seq_ranks = np.asarray(seq_ranks[:n], dtype=np.int64)
         ranks = np.where(seq_ranks > 0, seq_ranks, np.iinfo(np.int32).max)
         return np.lexsort((np.arange(n), ranks))
+    if cfg["coarse"] not in ("pool", "prerank"):
+        raise ValueError(f"unknown coarse order {cfg['coarse']!r}")
     return np.arange(n)
 
 
