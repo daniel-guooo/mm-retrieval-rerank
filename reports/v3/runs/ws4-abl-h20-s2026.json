@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "git_commit": "5bea6e5e10a73d4745cd854d74e7c9d8ff3efb69",
+  "created_at": "2026-12-13T13:42:07+00:00",
+  "run_id": "ws4-abl-h20-s2026",
+  "workstream": "WS4",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 20,
+  "seed": 2026,
+  "metrics": {
+    "Recall@100": 0.3298,
+    "Recall@200": 0.4206,
+    "Recall@400": 0.5282,
+    "HR@1": 0.0278,
+    "HR@3": 0.0622,
+    "HR@10": 0.1242,
+    "HR@20": 0.1644,
+    "HR@50": 0.2534,
+    "NDCG@3": 0.047828082677143495,
+    "NDCG@10": 0.06969251617107208,
+    "MRR": 0.06113138192034937,
+    "coverage@10": 0.32216441207075963,
+    "lowfreq_HR@10": 0.029545454545454545,
+    "lowfreq_Recall@400": 0.28863636363636364,
+    "p95_ms": 2.3473693974665366
+  },
+  "config_sha256": "4b0c46d927126f28c76ab79d175d878f22d4d4da1e0eefab91aab4b13ba5d726",
+  "artifact_dir": "user_model/ws4-abl-h20-s2026",
+  "item_encoding": [
+    "id",
+    "semantic_id",
+    "content"
+  ],
+  "loss": "full_softmax_ce",
+  "folds": [
+    "full"
+  ],
+  "paired_vs_v2": {
+    "HR@10": {
+      "metric": "HR@10",
+      "n": 5000,
+      "baseline": 0.114,
+      "variant": 0.1242,
+      "diff": 0.0102,
+      "ci_low": 0.0024,
+      "ci_high": 0.0184,
+      "significant": true
+    },
+    "NDCG@10": {
+      "metric": "NDCG@10",
+      "n": 5000,
+      "baseline": 0.06607917096244857,
+      "variant": 0.06969251617107208,
+      "diff": 0.003613345208623514,
+      "ci_low": -0.0012670382692589264,
+      "ci_high": 0.008298511129123673,
+      "significant": false
+    }
+  },
+  "note": "WS4 follow-up: history 20 (one sequence per query), seed 2026, full model only"
+}
