@@ -20,15 +20,15 @@ source scripts/v3/setup_env.sh
 python scripts/pipeline.py v3-prepare-queries
 
 # 训练：full + 5 折，种子 2025。每次调用最多 --max-minutes 分钟，返回 75 表示“没跑完，再调用一次”
-until python scripts/pipeline.py v3-fit-user-model --run-id ws4-um-idclip-h50-s2025 --seed 2025 --fold all; \
+until python scripts/pipeline.py v3-fit-user-model --run-id ws4-um-ws3-v2-s2025 --seed 2025 --fold all; \
   do [ $? -eq 75 ] || break; done
 
 # 校验 6 套权重、写运行记录、发布给 WS5/WS6
-python scripts/pipeline.py v3-export-user-model --run-id ws4-um-idclip-h50-s2025 --record \
-  --publish user_model_idclip_h50_s2025
+python scripts/pipeline.py v3-export-user-model --run-id ws4-um-ws3-v2-s2025 --record \
+  --publish user_model_ws3_v2_s2025
 
 # 与 V2 冻结版配对比较（验证集）
-python scripts/pipeline.py v3-compare --variant $MMRR_OUTPUT_ROOT/v3/user_model/ws4-um-idclip-h50-s2025/full/ranks_val.jsonl
+python scripts/pipeline.py v3-compare --variant $MMRR_OUTPUT_ROOT/v3/user_model/ws4-um-ws3-v2-s2025/full/ranks_val.jsonl
 ```
 
 - `--set key=value` 覆盖配置（值按 JSON 解析），例如消融 `--set 'item_encoding=["id"]'`、`--set history_len=5`、
@@ -36,7 +36,11 @@ python scripts/pipeline.py v3-compare --variant $MMRR_OUTPUT_ROOT/v3/user_model/
 - `--fold full | 0..4 | folds | all`。fold k 只用第 k 折以外的训练用户（物品频次、ID 词表也只按这些用户统计）。
   折模型默认训练到 full 模型的最佳轮数为止（`--fold-epochs` 可改），不再等早停耐心。
 - 断点：每轮结束写 `checkpoint.pt`；批次顺序、dropout、负样本都按 (seed, epoch) 重新播种，续跑与一次跑完逐字节一致。
-- CPU 4 线程约 45 秒一轮（全量 softmax，24.8 万个目标）；`--threads`、`--device cuda` 可改。
+- 默认配置（`configs/v3/user_model.json`，第二版）的内容向量与语义 ID 来自 WS3 的 `vectors_aligned`、`semantic_ids`，
+  fold k 模型读 WS3 的 fold k 子目录；缺 fold 子目录会直接报错。第一版（ID + CLIP）用
+  `--set 'item_encoding=["id","content"]' --set 'content_vectors="clip"' --set 'semantic_ids=""' --set lr_decay_epochs=16 --set max_epochs=16` 复现。
+- CPU bf16 4 线程约 35 秒一轮、2 线程约 60 秒一轮（全量 softmax，24.8 万个目标）；`--threads`、`--device cuda` 可改。
+  一个种子的 full + 5 折在 4 核上约 1.5–2 小时。
 
 ## 产物
 
@@ -57,7 +61,7 @@ from mmrr.v3 import paths
 from mmrr.v3.contracts import verify_published
 from mmrr.v3.user_model.api import UserModel
 
-root = paths.artifact_dir("WS4", "user_model_idclip_h50_s2025")
+root = paths.artifact_dir("WS4", "user_model_ws3_v2_s2025")
 verify_published(root)
 model = UserModel.load(root, fold=None)        # 验证/测试/服务用 full；给训练用户生成候选用 fold=k
 state = model.encode(histories)                # 原始视频 ID，从旧到新；空历史退化为 [UNKNOWN]
