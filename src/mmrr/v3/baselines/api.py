@@ -1,12 +1,11 @@
 """UserModel-style access to an exported neural baseline (design doc 4.3).
 
-Mirrors the planned ``mmrr.v3.user_model.api.UserModel`` (load / encode / score_all /
-item_embeddings) so retrieval code can use a WS2 baseline as a route or a lower bound. Inputs and
+Mirrors ``mmrr.v3.user_model.api.UserModel`` (load / encode / score_all / topk /
+item_embeddings, same ``UserState``) so retrieval code can use a WS2 baseline as a route or a lower bound. Inputs and
 outputs use raw item ids and catalog order (``item_ids.npy`` in the model directory).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -14,13 +13,7 @@ import torch
 
 from mmrr.v3.baselines import neural
 from mmrr.v3.baselines.data import Catalog
-
-
-@dataclass
-class UserState:
-    short: np.ndarray  # (B, d) user vector at the last position
-    interests: np.ndarray  # (B, K, d); K = 1 for single-vector baselines
-    histories: list[list[int]]
+from mmrr.v3.user_model.api import UserState  # same state type as the WS4 user model
 
 
 class BaselineUserModel:
@@ -52,6 +45,15 @@ class BaselineUserModel:
             rows = self.catalog.rows(history)
             scores[b, rows[rows > 0] - 1] = -np.inf
         return scores
+
+    def topk(self, state: UserState, k: int) -> list[list[tuple[int, float]]]:
+        """Top-k (item_id, score) per user, ties broken by item id, history excluded."""
+        scores = self.score_all(state)
+        out = []
+        for row in scores:
+            order = np.lexsort((self.catalog.item_ids, -row))[:k]
+            out.append([(int(self.catalog.item_ids[i]), float(row[i])) for i in order if np.isfinite(row[i])])
+        return out
 
     def item_embeddings(self) -> np.ndarray:
         return self.model.item_embeddings().detach().numpy().astype(np.float32)

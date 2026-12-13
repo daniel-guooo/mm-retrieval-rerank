@@ -136,6 +136,8 @@ def test_run_writes_ranks_metrics_and_record(toy_env, name):
         scores = user_model.score_all(state)
         assert scores.shape == (2, 60) and np.isneginf(scores[0, [2, 3]]).all()
         assert user_model.item_embeddings().shape[0] == 60
+        top = user_model.topk(state, 5)
+        assert len(top[0]) == 5 and all(item not in (3, 4) for item, _ in top[0])
 
 
 def test_paused_run_resumes_to_the_same_result(toy_env):
