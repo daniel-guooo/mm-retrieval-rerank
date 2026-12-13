@@ -195,6 +195,9 @@ def ws5_coarse_scores(cfg, fold: int | None):
         return None
     root = paths.artifact_dir("WS5", cfg["prerank_artifact"])
     contracts.verify_published(root)
+    meta = json.loads((root / "meta.json").read_text(encoding="utf-8"))
+    if meta.get("pool") not in (None, cfg["pool_artifact"]):
+        raise contracts.ContractError(f"{cfg['prerank_artifact']} scores pool {meta['pool']}, not {cfg['pool_artifact']}")
     if fold is None:   # val/scores.jsonl: each request's coarse top 200 with scores
         out = {}
         for row in contracts.read_rows(root / "val" / "scores.jsonl"):
