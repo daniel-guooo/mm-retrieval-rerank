@@ -120,8 +120,15 @@ def test_merge_quotas_dedup_fill_and_rrf_order():
     assert ranks[4] == (4, None, None)         # fill keeps its seq rank
     assert ranks[10] if 10 in ranks else True  # cf rank 4 is beyond its quota, not pooled
     assert 10 not in pool.items
+    primary = dict(zip(pool.items, pool.primary_sources))
+    assert primary[3] == "seq" and primary[9] == "cf" and primary[4] == FILL
     sources = dict(zip(pool.items, pool.sources))
-    assert sources[3] == "seq" and sources[9] == "cf" and sources[4] == FILL
+    assert sources[3] == ["seq", "cf"] and sources[9] == ["cf", "cold"] and sources[4] == ["seq"]
+    sub = pool.subset([2, 0])
+    assert sub.items == [pool.items[2], pool.items[0]] and sub.route_ranks["cf"] == [pool.route_ranks["cf"][2],
+                                                                                     pool.route_ranks["cf"][0]]
+    sub.scores = [2.0, 1.0]
+    assert sub.scores == [2.0, 1.0]
     assert pool.scores == sorted(pool.scores, reverse=True)
     assert pool.items[0] == 3                  # two routes -> highest RRF
     row = pool_row("u__3", "u", [100], 9, pool, "v")

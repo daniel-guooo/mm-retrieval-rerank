@@ -47,6 +47,13 @@ class CandidatePool:
     def scores(self) -> list[float]:
         return self.score_array.tolist()
 
+    @scores.setter
+    def scores(self, values) -> None:
+        values = np.asarray(values, dtype=np.float64)
+        if values.shape != self.item_array.shape:
+            raise ValueError("pool scores are not aligned with items")
+        self.score_array = values
+
     @property
     def route_ranks(self) -> dict[str, list[int | None]]:
         return {name: [v or None for v in self.rank_matrix[r].tolist()] for r, name in enumerate(self.route_names)}
@@ -57,9 +64,22 @@ class CandidatePool:
                 for r, name in enumerate(self.route_names)}
 
     @property
-    def sources(self) -> list[str]:
+    def sources(self) -> list[list[str]]:
+        """Routes that recalled each item (WS7 ``pool_sources`` convention); fill items are seq's."""
+        recalled = self.rank_matrix > 0
+        return [[name for r, name in enumerate(self.route_names) if recalled[r, i]] for i in range(len(self))]
+
+    @property
+    def primary_sources(self) -> list[str]:
+        """First route in quota order that recalled each item, or ``fill`` (seq top-up beyond its quota)."""
         labels = np.array([*self.route_names, FILL], dtype=object)
         return labels[self.source_index].tolist()
+
+    def subset(self, indices) -> "CandidatePool":
+        idx = np.asarray(list(indices), dtype=np.int64)
+        return CandidatePool(self.item_array[idx], self.score_array[idx], list(self.route_names),
+                             self.rank_matrix[:, idx], self.score_matrix[:, idx], self.source_index[idx],
+                             dict(self.counts))
 
     def rank_of(self, item: int) -> int | None:
         hit = np.flatnonzero(self.item_array == int(item))

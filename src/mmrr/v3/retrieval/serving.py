@@ -1,0 +1,82 @@
+"""Serving adapters for WS7's ``recommend()`` (docs/v3_serving.md): ``factory(spec, context)``.
+
+``routes`` returns ``{name: Route}`` with ``Route.retrieve(state, k)`` over a WS4 ``UserState``; the routes of
+one request share a single ``RetrievalBatch`` (user scores computed once). ``seq`` always goes to the pool
+budget so the merge can top up. ``merge`` returns the WS5 quota merge (``CandidatePool`` objects).
+
+serve.json::
+
+    "retrieval": {"factory": "mmrr.v3.retrieval.serving:routes", "merge": "mmrr.v3.retrieval.serving:merge",
+                  "config": "configs/v3/retrieval.json", "budget": 650}
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from mmrr.v3 import paths
+from mmrr.v3.retrieval import settings
+from mmrr.v3.retrieval.assets import FoldAssets, build_graph, load_item_features, train_sequences
+from mmrr.v3.retrieval.base import merge as quota_merge
+from mmrr.v3.retrieval.batch import RetrievalBatch
+from mmrr.v3.retrieval.retriever import build_routes
+
+
+def _config(spec: dict) -> dict:
+    path = spec.get("config")
+    cfg = settings.load(paths.REPO_ROOT / path if path and not Path(path).is_absolute() else path)
+    if spec.get("quotas"):
+        cfg = settings.check({**cfg, "quotas": dict(spec["quotas"])})
+    if spec.get("budget"):
+        cfg["budget"] = int(spec["budget"])
+    return cfg
+
+
+class _Shared:
+    def __init__(self, assets: FoldAssets, budget: int):
+        self.assets = assets
+        self.budget = budget
+        self._state = None
+        self._batch = None
+
+    def batch(self, state) -> RetrievalBatch:
+        if self._state is not state:
+            self._state = state
+            self._batch = RetrievalBatch(self.assets, state.histories, state)
+        return self._batch
+
+
+class ServeRoute:
+    def __init__(self, name: str, route, shared: _Shared):
+        self.name = name
+        self.route = route
+        self.shared = shared
+
+    def retrieve(self, state, k: int):
+        depth = max(k, self.shared.budget) if self.name == "seq" else k
+        return self.route.retrieve(self.shared.batch(state), depth)
+
+
+def load_assets(cfg: dict, user_model) -> FoldAssets:
+    sources = tuple(name for name, w in cfg["cold"]["sources"].items() if w)
+    items = load_item_features(None, cfg["item_vectors"], cfg["semantic_ids"], with_clip="clip" in cfg["quotas"],
+                               sources=sources)
+    graph = build_graph(items.item_ids, train_sequences(), None, None)
+    return FoldAssets(None, items, user_model, graph)
+
+
+def routes(spec: dict, context) -> dict:
+    if getattr(context, "user_model", None) is None:
+        raise RuntimeError("WS5 routes need the WS4 user model (serve.json user_model)")
+    cfg = _config(spec)
+    shared = _Shared(load_assets(cfg, context.user_model), cfg["budget"])
+    return {name: ServeRoute(name, route, shared) for name, route in build_routes(cfg).items()
+            if cfg["quotas"].get(name, 0) > 0 and name not in settings.ABLATION_ROUTES}
+
+
+def merge(spec: dict, context):
+    constant = int(_config(spec)["rrf_constant"])
+
+    def run(outputs, quotas, budget):
+        return quota_merge(outputs, quotas, budget, "seq", constant)
+
+    return run
