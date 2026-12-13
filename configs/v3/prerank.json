@@ -1,5 +1,18 @@
 {
   "_owner": "WS5",
+  "_note": "Design doc 7.3. Target softmax CE over the pool first (distill_from='none'); once WS6 publishes ranker scores on the training pools, distill_from='ranker' adds listwise KL distillation ('user_model' distils from user-model scores). Cross-fitted: model fold k never sees fold-k users and scores their pools.",
   "keep": 200,
-  "distill_from": "user_model"
+  "distill_from": "none",
+  "hidden": 64,
+  "layers": 2,
+  "dot_scale": 10.0,
+  "epochs": 3,
+  "batch_size": 128,
+  "lr": 0.001,
+  "weight_decay": 0.00001,
+  "max_train_queries": 60000,
+  "ce_weight": 1.0,
+  "kl_weight": 1.0,
+  "teacher_temperature": 1.0,
+  "seed": 2025
 }
