@@ -41,14 +41,80 @@ def load_model(path: Path) -> tuple[PreRanker, dict]:
     return model.eval(), blob
 
 
-def teacher_scores(data: PoolArrays, kind: str) -> np.ndarray | None:
+def teacher_scores(data: PoolArrays, kind: str, teacher_file: Path | None = None) -> np.ndarray | None:
+    """(n, P) teacher scores aligned with ``data`` (padding -inf): none, the user model's dot product, or WS6
+    ranker scores from ``teacher_file`` (``teacher/{val/scores,train/fold{k}_scores}.npz``)."""
     if kind == "none":
         return None
     if kind == "user_model":
         cand = np.where(data.candidates >= 0, data.candidates, 0)
         scores = np.einsum("nd,npd->np", data.short, data.item_emb[cand])
         return np.where(data.candidates >= 0, scores, -np.inf).astype(np.float32)
-    raise NotImplementedError("ranker teacher scores arrive with WS6 (ranker_v1 on the training pools)")
+    if teacher_file is None:
+        raise ValueError("distill_from=ranker needs the WS6 teacher directory (--teacher)")
+    return load_teacher(teacher_file, data)
+
+
+def load_teacher(path: Path, data: PoolArrays) -> np.ndarray:
+    """Rows matched by query_id, columns by pool position; if the file carries ``candidates`` they must equal
+    the pool's. Requests the teacher did not score raise; padding and non-finite scores become -inf."""
+    with np.load(path, allow_pickle=False) as blob:
+        qids = blob["query_id"].astype(str)
+        scores = blob["scores"].astype(np.float32)
+        cands = blob["candidates"] if "candidates" in blob.files else None
+    row = {q: i for i, q in enumerate(qids)}
+    missing = [q for q in data.query_id if str(q) not in row]
+    if missing:
+        raise ValueError(f"{path}: no teacher scores for {len(missing)} requests, e.g. {missing[:3]}")
+    index = np.array([row[str(q)] for q in data.query_id])
+    width = data.item_ids.shape[1]
+    out = np.full((len(data), width), -np.inf, dtype=np.float32)
+    m = min(width, scores.shape[1])
+    out[:, :m] = scores[index, :m]
+    if cands is not None:
+        theirs = np.full((len(data), width), -1, dtype=np.int64)
+        theirs[:, :m] = cands[index, :m]
+        if not np.array_equal(np.where(data.item_ids >= 0, data.item_ids, -1), theirs):
+            raise ValueError(f"{path}: candidates differ from the pool's")
+    out[(data.item_ids < 0) | ~np.isfinite(out)] = -np.inf
+    return out
+
+
+def ranker_metrics(data: PoolArrays, prerank: np.ndarray, ranker: np.ndarray, keep: int = 200, k: int = 10) -> dict:
+    """How much of the ranker's top-k survives the pre-rank cut to ``keep`` (acceptance: >= 95%).
+
+    ``hit_retention``: of the requests whose target is in the ranker's top-k over the whole pool, the share
+    still in the ranker's top-k when it only sees the pre-rank top ``keep``. ``item_retention``: share of the
+    ranker's top-k items (whole pool) inside the pre-rank top ``keep``. HR@k on the whole pool and after the
+    cut, and the same for the user model's order as the cut."""
+    valid = data.item_ids >= 0
+    ranker = np.where(valid, ranker, -np.inf)
+
+    def cut(order_scores):
+        keep_idx = np.argsort(-np.where(valid, order_scores, -np.inf), axis=1, kind="stable")[:, :keep]
+        mask = np.zeros_like(valid)
+        np.put_along_axis(mask, keep_idx, True, axis=1)
+        return mask & valid
+
+    def top(scores, mask):
+        masked = np.where(mask, scores, -np.inf)
+        return np.argsort(-masked, axis=1, kind="stable")[:, :k]
+
+    full_top = top(ranker, valid)
+    t = data.target_index
+    in_full = np.array([ti >= 0 and ti in row for ti, row in zip(t, full_top)])
+    out = {"HR@k_full_pool": float(in_full.mean()), "k": k, "keep": keep}
+    cand = np.where(valid, data.candidates, 0)
+    dot = np.einsum("nd,npd->np", data.short, data.item_emb[cand])
+    for name, order in (("prerank", prerank), ("user_model", dot)):
+        mask = cut(order)
+        cut_top = top(ranker, mask)
+        in_cut = np.array([ti >= 0 and ti in row for ti, row in zip(t, cut_top)])
+        kept_items = np.take_along_axis(mask, full_top, axis=1)
+        out[name] = {"HR@k_after_cut": float(in_cut.mean()),
+                     "hit_retention": float((in_full & in_cut).sum() / max(in_full.sum(), 1)),
+                     "item_retention": float(kept_items[np.isfinite(np.take_along_axis(ranker, full_top, 1))].mean())}
+    return out
 
 
 def ordering_metrics(data: PoolArrays, scores: np.ndarray, ks=(10, 50, 100, 200)) -> dict:
