@@ -63,7 +63,8 @@ def run_val(cfg: dict, assets: FoldAssets, out_dir: Path, pool_version: str, bat
     freq_full = assets.items.train_freq
     stats = RetrievalStats(cfg["quotas"], cfg["budget"],
                            lambda item: freq_full[assets.positions([item])[0]] if assets.positions([item])[0] >= 0
-                           else 0, leave_one_out=leave_one_out, constant=cfg["rrf_constant"])
+                           else 0, leave_one_out=leave_one_out, constant=cfg["rrf_constant"],
+                           weights=cfg.get("rrf_weights"))
     timings: dict = {}
     rows, ranks = [], []
     start = perf_counter()

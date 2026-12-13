@@ -91,7 +91,9 @@ def rrf(ranks: Sequence[int | None], constant: int = 60) -> float:
 
 
 def merge_one(outputs: Mapping[str, list[tuple[int, float]]], quotas: Mapping[str, int], budget: int,
-              fill_route: str = "seq", constant: int = 60) -> CandidatePool:
+              fill_route: str = "seq", constant: int = 60,
+              weights: Mapping[str, float] | None = None) -> CandidatePool:
+    """One request: quota dedup + top-up from ``fill_route``; pool ordered by weighted RRF (weights default 1)."""
     names = [name for name in quotas if name in outputs]
     items_l, route_l, rank_l, score_l = [], [], [], []
     for r, name in enumerate(names):
@@ -140,7 +142,8 @@ def merge_one(outputs: Mapping[str, list[tuple[int, float]]], quotas: Mapping[st
         f = route_names.index(fill_route)
         ranks[f, len(uniq):] = fill_ranks
         scores[f, len(uniq):] = fill_scores
-    fused = np.where(ranks > 0, 1.0 / (constant + np.maximum(ranks, 1)), 0.0).sum(axis=0)
+    w = np.array([float((weights or {}).get(name, 1.0)) for name in route_names])[:, None]
+    fused = (w * np.where(ranks > 0, 1.0 / (constant + np.maximum(ranks, 1)), 0.0)).sum(axis=0)
     order = np.lexsort((pool, -fused))
     pool, ranks, scores, fused = pool[order], ranks[:, order], scores[:, order], fused[order]
     source_idx = np.concatenate([first_route, np.full(len(fill_items), -1)])[order]
@@ -148,13 +151,14 @@ def merge_one(outputs: Mapping[str, list[tuple[int, float]]], quotas: Mapping[st
 
 
 def merge(outputs: Mapping[str, RouteOutput], quotas: Mapping[str, int], budget: int,
-          fill_route: str = "seq", constant: int = 60) -> list[CandidatePool]:
+          fill_route: str = "seq", constant: int = 60,
+          weights: Mapping[str, float] | None = None) -> list[CandidatePool]:
     """Design doc 4.3: per-request quota merge of route outputs (dict route -> per-request lists)."""
     sizes = {len(v) for v in outputs.values()}
     if len(sizes) > 1:
         raise ValueError(f"routes returned different batch sizes: {sizes}")
     n = sizes.pop() if sizes else 0
-    return [merge_one({name: out[i] for name, out in outputs.items()}, quotas, budget, fill_route, constant)
+    return [merge_one({name: out[i] for name, out in outputs.items()}, quotas, budget, fill_route, constant, weights)
             for i in range(n)]
 
 

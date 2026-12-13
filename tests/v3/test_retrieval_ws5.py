@@ -80,7 +80,7 @@ def make_assets(fold=None, assignment=None, seed=0):
 
 CFG = {
     "quotas": {"seq": 20, "multi": 8, "cf": 6, "cluster": 4, "cold": 4, "explore": 2},
-    "multi_interests": 2, "multi_per_interest": 4, "multi_source": "auto", "prerank_keep": 10, "budget": 30, "rrf_constant": 60,
+    "multi_interests": 2, "multi_per_interest": 4, "multi_source": "auto", "prerank_keep": 10, "budget": 30, "rrf_constant": 60, "rrf_weights": {"seq": 2},
     "user_model": {"kind": "ws4", "artifact": "ws4/x"}, "item_vectors": "aligned_v1", "semantic_ids": "aligned_v1",
     "cf": {"recent": 5, "decay": 0.8, "weights": {"covisit": 1.0, "transition": 2.0}, "depth": 2.0},
     "cluster": {"level": 0, "seq_window": 20, "deficit_ratio": 0.5, "max_clusters": 3},
@@ -360,3 +360,13 @@ def test_multi_cluster_interests():
     derived = MultiRoute(4, "clusters", 2).retrieve(batch, 8)
     for history, items in zip(HISTORIES, derived):
         assert len(items) <= 8 and not {i for i, _ in items} & set(history)
+
+
+def test_merge_weighted_rrf_order():
+    outputs = {"seq": [(1, 0.9), (2, 0.8)], "cf": [(3, 1.0), (2, 0.5)], "cold": [(3, 0.7)]}
+    quotas = {"seq": 2, "cf": 2, "cold": 1}
+    plain = merge_one(outputs, quotas, budget=3)
+    assert plain.items == [3, 2, 1]                             # items recalled twice lead without weights
+    weighted = merge_one(outputs, quotas, budget=3, weights={"seq": 10})
+    assert weighted.items == [2, 1, 3]                          # seq order dominates
+    assert weighted.route_ranks["cf"] == [2, None, 1]           # ranks are kept whatever the order

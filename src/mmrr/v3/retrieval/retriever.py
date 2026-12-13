@@ -62,7 +62,8 @@ class Retriever:
     def merge(self, outputs: Mapping[str, RouteOutput], quotas: Mapping[str, int] | None = None,
               timings: dict | None = None) -> list[CandidatePool]:
         start = perf_counter()
-        pools = merge(outputs, quotas or self.quotas, self.budget, "seq", self.cfg["rrf_constant"])
+        pools = merge(outputs, quotas or self.quotas, self.budget, "seq", self.cfg["rrf_constant"],
+                      self.cfg.get("rrf_weights"))
         if timings is not None:
             timings.setdefault("merge", []).append(perf_counter() - start)
         return pools

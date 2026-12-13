@@ -26,7 +26,8 @@ class RetrievalStats:
     """Accumulates per-request facts batch by batch; ``summary()`` returns the metrics dict."""
 
     def __init__(self, quotas: Mapping[str, int], budget: int, freq_lookup, seq_cutoffs=(100, 200, 300, 400, 650),
-                 pool_cutoffs=(100, 200, 400), leave_one_out: bool = True, constant: int = 60):
+                 pool_cutoffs=(100, 200, 400), leave_one_out: bool = True, constant: int = 60,
+                 weights: Mapping[str, float] | None = None):
         self.quotas = dict(quotas)
         self.budget = budget
         self.freq_lookup = freq_lookup
@@ -34,6 +35,7 @@ class RetrievalStats:
         self.pool_cutoffs = pool_cutoffs
         self.leave_one_out = leave_one_out
         self.constant = constant
+        self.weights = dict(weights or {})
         self.rows: list[dict] = []
 
     def add(self, targets: Sequence[int], outputs: Mapping[str, list], pools: Sequence[CandidatePool]) -> None:
@@ -45,9 +47,9 @@ class RetrievalStats:
                 fill = "seq" if drop != "seq" else "__none__"
                 kept = {n: outputs[n] for n in quotas}
                 if drop == "seq":
-                    loo[drop] = merge(kept, quotas, self.budget, fill, self.constant)
+                    loo[drop] = merge(kept, quotas, self.budget, fill, self.constant, self.weights)
                 else:
-                    loo[drop] = merge({**kept, "seq": outputs["seq"]}, quotas, self.budget, fill, self.constant)
+                    loo[drop] = merge({**kept, "seq": outputs["seq"]}, quotas, self.budget, fill, self.constant, self.weights)
         for i, (target, pool) in enumerate(zip(targets, pools)):
             target = int(target)
             lists = {n: [item for item, _ in outputs[n][i][:self.quotas[n]]] for n in names}
@@ -90,6 +92,7 @@ class RetrievalStats:
             "seq_recall_matched_pool_size": float(np.mean([s is not None and s <= r["pool_size"]
                                                            for s, r in zip(seq_rank, rows)])),
             "fill_hits": int(sum(r["fill_hit"] for r in rows)),
+            "vs_seq@650": paired_vs_seq(pool_hit, np.array([s is not None and s <= 650 for s in seq_rank])),
         }
         routes = {}
         for name in names:
@@ -123,3 +126,15 @@ class RetrievalStats:
                    **{f"{m}_recall": float(np.mean([r["hits"][m] for r in g])) for m in names}}
             for name, g in sorted(groups.items())}
         return out
+
+
+def paired_vs_seq(pool_hit: np.ndarray, seq_hit: np.ndarray) -> dict:
+    """Discordant queries between the merged pool and seq@650, with an exact McNemar (binomial) p-value."""
+    from scipy.stats import binomtest
+
+    pool_only = int((pool_hit & ~seq_hit).sum())
+    seq_only = int((seq_hit & ~pool_hit).sum())
+    n = pool_only + seq_only
+    p = float(binomtest(pool_only, n, 0.5).pvalue) if n else 1.0
+    return {"pool_only": pool_only, "seq_only": seq_only, "diff": float(pool_hit.mean() - seq_hit.mean()),
+            "mcnemar_p": p}

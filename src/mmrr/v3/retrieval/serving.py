@@ -74,9 +74,10 @@ def routes(spec: dict, context) -> dict:
 
 
 def merge(spec: dict, context):
-    constant = int(_config(spec)["rrf_constant"])
+    cfg = _config(spec)
+    constant, weights = int(cfg["rrf_constant"]), dict(cfg.get("rrf_weights") or {})
 
     def run(outputs, quotas, budget):
-        return quota_merge(outputs, quotas, budget, "seq", constant)
+        return quota_merge(outputs, quotas, budget, "seq", constant, weights)
 
     return run

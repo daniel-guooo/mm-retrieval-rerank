@@ -38,10 +38,10 @@ def pools_to_arrays(pools, targets, routes: Sequence[str], short: np.ndarray, ba
 
 
 def evaluate_setting(outputs, quotas: Mapping[str, int], budget: int, targets, routes, short, backend, freq,
-                     model=None, constant: int = 60) -> dict:
+                     model=None, constant: int = 60, weights: Mapping[str, float] | None = None) -> dict:
     from mmrr.v3.prerank.train import recall_at, score_arrays
 
-    pools = merge({k: v for k, v in outputs.items() if quotas.get(k, 0) > 0}, quotas, budget, "seq", constant)
+    pools = merge({k: v for k, v in outputs.items() if quotas.get(k, 0) > 0}, quotas, budget, "seq", constant, weights)
     hit = np.array([p.rank_of(t) is not None for p, t in zip(pools, targets)])
     seq_rank = [next((r for r, (i, _) in enumerate(seq, 1) if i == t), None) for seq, t in zip(outputs["seq"], targets)]
     matched = np.array([r is not None and r <= len(p) for r, p in zip(seq_rank, pools)])

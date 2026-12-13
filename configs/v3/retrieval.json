@@ -8,6 +8,7 @@
   "prerank_keep": 200,
   "budget": 650,
   "rrf_constant": 60,
+  "rrf_weights": {"seq": 8},
   "user_model": {"kind": "ws4", "artifact": "ws4/user_model_idclip_v1_s2025"},
   "item_vectors": "aligned_v1",
   "semantic_ids": "aligned_v1",

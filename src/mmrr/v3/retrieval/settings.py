@@ -18,6 +18,7 @@ SCHEMA = {
     "prerank_keep": int,
     "budget": int,
     "rrf_constant": int,
+    "rrf_weights": dict,
     "user_model": {"kind": str, "artifact": str},
     "item_vectors": str,
     "semantic_ids": str,
@@ -43,6 +44,9 @@ def check(cfg: dict) -> dict:
         raise ValueError("retrieval.quotas must be non-negative integers")
     if cfg["multi_source"] not in ("auto", "model", "clusters"):
         raise ValueError("retrieval.multi_source must be auto, model or clusters")
+    bad = sorted(set(cfg["rrf_weights"]) - set(ROUTES) - set(ABLATION_ROUTES))
+    if bad or any(not isinstance(v, (int, float)) or v < 0 for v in cfg["rrf_weights"].values()):
+        raise ValueError(f"retrieval.rrf_weights: unknown routes {bad} or negative weights")
     if cfg["quotas"].get("multi", 0) > cfg["multi_interests"] * cfg["multi_per_interest"]:
         raise ValueError("multi quota exceeds multi_interests * multi_per_interest")
     return cfg
