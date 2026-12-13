@@ -4,6 +4,7 @@
   "quotas": {"seq": 300, "multi": 160, "cf": 150, "cluster": 50, "cold": 50, "explore": 20},
   "multi_interests": 4,
   "multi_per_interest": 40,
+  "multi_source": "auto",
   "prerank_keep": 200,
   "budget": 650,
   "rrf_constant": 60,

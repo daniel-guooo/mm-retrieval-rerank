@@ -38,6 +38,7 @@ def run(args):
         cfg["user_model"]["kind"] = args.user_model_kind
     grid = json.loads(args.grid) if args.grid else DEFAULT_GRID
     deep = {**cfg, "quotas": {r: max(grid.get(r, [q])) for r, q in cfg["quotas"].items()}}
+    deep["quotas"]["seq"] = max(deep["quotas"]["seq"], 1000)       # deep enough for top-up and matched seq
     deep["multi_per_interest"] = max(cfg["multi_per_interest"],
                                      -(-deep["quotas"].get("multi", 0) // cfg["multi_interests"]))
     deep = settings.check(deep)
@@ -54,7 +55,7 @@ def run(args):
         for name, values in part.items():
             outputs.setdefault(name, []).extend(values)
     model = load_model(args.prerank_model)[0] if args.prerank_model else None
-    objective = args.objective if model is not None else "pool_recall"
+    objective = args.objective if model is not None or not args.objective.startswith("prerank") else "gain_over_seq"
     short = encode_short(assets.backend, histories)
     best, trials = coordinate_search(outputs, grid, cfg["quotas"], cfg["budget"], targets, route_names(cfg), short,
                                      assets.backend, assets.items.train_freq, model, objective, args.rounds)

@@ -124,6 +124,11 @@ class FoldAssets:
         self._lookup = np.full(int(ids.max()) + 1, -1, dtype=np.int64)
         self._lookup[ids] = np.arange(len(ids))
 
+    def item_embeddings(self) -> np.ndarray:
+        if "_emb" not in self.extra:
+            self.extra["_emb"] = np.asarray(self.backend.item_embeddings(), dtype=np.float32)
+        return self.extra["_emb"]
+
     @property
     def n_items(self) -> int:
         return len(self.items.item_ids)

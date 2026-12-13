@@ -30,10 +30,27 @@ class RetrievalBatch:
             self._cache["user"] = self.assets.backend.score_all(self.state)
         return self._cache["user"]
 
-    def interest_scores(self) -> np.ndarray:
-        if "interests" not in self._cache:
-            self._cache["interests"] = self.assets.backend.score_interests(self.state)
-        return self._cache["interests"]
+    def interest_scores(self, source: str = "auto", k: int = 4) -> np.ndarray:
+        """(B, K, N) interest scores, watched items -inf.
+
+        ``model``: the user model's interest head. ``clusters``: K vectors built from the history (mean output
+        embedding of the history items in each of the K largest first-level semantic-ID clusters). ``auto``:
+        the head when it has at least two interests, else clusters.
+        """
+        key = ("interests", source, k)
+        if key not in self._cache:
+            heads = np.asarray(self.state.interests)
+            if source == "model" or (source == "auto" and heads.ndim == 3 and heads.shape[1] >= 2):
+                self._cache[key] = self.assets.backend.score_interests(self.state)
+            else:
+                emb = self.assets.item_embeddings()
+                vectors = cluster_interests(self.positions, self.assets.items.codes[:, 0], emb, k,
+                                            np.asarray(self.state.short, dtype=np.float32))
+                scores = np.einsum("bkd,nd->bkn", vectors, emb).astype(np.float32)
+                for row, history in enumerate(self.positions):
+                    scores[row, :, history] = -np.inf
+                self._cache[key] = scores
+        return self._cache[key]
 
     def seq_top(self, k: int) -> list[np.ndarray]:
         """Positions of each request's top-k by user score (cached for the cluster route)."""
@@ -47,3 +64,25 @@ class RetrievalBatch:
 
                 self._cache[key] = top_positions_batch(self.user_scores(), k)
         return self._cache[key]
+
+
+def cluster_interests(histories, clusters: np.ndarray, emb: np.ndarray, k: int, short: np.ndarray) -> np.ndarray:
+    """K interest vectors per request from its history's first-level clusters (largest first, ties: most
+    recent); slots without a cluster repeat the short vector."""
+    out = np.repeat(short[:, None, :], k, axis=1).copy()
+    for row, history in enumerate(histories):
+        if not len(history):
+            continue
+        codes = clusters[history]
+        counts: dict[int, int] = {}
+        last: dict[int, int] = {}
+        for i, c in enumerate(codes.tolist()):
+            counts[c] = counts.get(c, 0) + 1
+            last[c] = i
+        ranked = sorted(counts, key=lambda c: (-counts[c], -last[c]))[:k]
+        for slot, cluster in enumerate(ranked):
+            vec = emb[history[codes == cluster]].mean(axis=0)
+            norm = np.linalg.norm(vec)
+            if norm > 0:
+                out[row, slot] = vec / norm * max(np.linalg.norm(short[row]), 1e-6)
+    return out

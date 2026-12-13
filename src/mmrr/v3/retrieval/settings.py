@@ -14,6 +14,7 @@ SCHEMA = {
     "quotas": dict,
     "multi_interests": int,
     "multi_per_interest": int,
+    "multi_source": str,
     "prerank_keep": int,
     "budget": int,
     "rrf_constant": int,
@@ -40,6 +41,8 @@ def check(cfg: dict) -> dict:
         raise KeyError(f"retrieval.quotas: unknown routes {unknown}")
     if any(not isinstance(v, int) or v < 0 for v in cfg["quotas"].values()):
         raise ValueError("retrieval.quotas must be non-negative integers")
+    if cfg["multi_source"] not in ("auto", "model", "clusters"):
+        raise ValueError("retrieval.multi_source must be auto, model or clusters")
     if cfg["quotas"].get("multi", 0) > cfg["multi_interests"] * cfg["multi_per_interest"]:
         raise ValueError("multi quota exceeds multi_interests * multi_per_interest")
     return cfg

@@ -42,8 +42,11 @@ def evaluate_setting(outputs, quotas: Mapping[str, int], budget: int, targets, r
     from mmrr.v3.prerank.train import recall_at, score_arrays
 
     pools = merge({k: v for k, v in outputs.items() if quotas.get(k, 0) > 0}, quotas, budget, "seq", constant)
-    result = {"pool_recall": float(np.mean([p.rank_of(t) is not None for p, t in zip(pools, targets)])),
-              "mean_pool_size": float(np.mean([len(p) for p in pools]))}
+    hit = np.array([p.rank_of(t) is not None for p, t in zip(pools, targets)])
+    seq_rank = [next((r for r, (i, _) in enumerate(seq, 1) if i == t), None) for seq, t in zip(outputs["seq"], targets)]
+    matched = np.array([r is not None and r <= len(p) for r, p in zip(seq_rank, pools)])
+    result = {"pool_recall": float(hit.mean()), "mean_pool_size": float(np.mean([len(p) for p in pools])),
+              "seq_recall_matched": float(matched.mean()), "gain_over_seq": float(hit.mean() - matched.mean())}
     if model is not None:
         data = pools_to_arrays(pools, targets, routes, short, backend, freq)
         result.update({f"prerank_recall{k}": v for k, v in

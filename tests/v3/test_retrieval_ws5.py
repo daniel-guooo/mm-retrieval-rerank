@@ -80,7 +80,7 @@ def make_assets(fold=None, assignment=None, seed=0):
 
 CFG = {
     "quotas": {"seq": 20, "multi": 8, "cf": 6, "cluster": 4, "cold": 4, "explore": 2},
-    "multi_interests": 2, "multi_per_interest": 4, "prerank_keep": 10, "budget": 30, "rrf_constant": 60,
+    "multi_interests": 2, "multi_per_interest": 4, "multi_source": "auto", "prerank_keep": 10, "budget": 30, "rrf_constant": 60,
     "user_model": {"kind": "ws4", "artifact": "ws4/x"}, "item_vectors": "aligned_v1", "semantic_ids": "aligned_v1",
     "cf": {"recent": 5, "decay": 0.8, "weights": {"covisit": 1.0, "transition": 2.0}, "depth": 2.0},
     "cluster": {"level": 0, "seq_window": 20, "deficit_ratio": 0.5, "max_clusters": 3},
@@ -342,3 +342,21 @@ def test_serving_adapters_share_one_batch(monkeypatch):
     from mmrr.v3.slate.types import pool_sources
 
     assert all(isinstance(s, list) and all(r in CFG["quotas"] for r in s) for s in pool_sources(pool))
+
+
+def test_multi_cluster_interests():
+    from mmrr.v3.retrieval.batch import cluster_interests
+
+    emb = np.eye(4, dtype=np.float32)
+    clusters = np.array([0, 0, 1, 2])
+    short = np.ones((1, 4), dtype=np.float32)
+    out = cluster_interests([np.array([0, 1, 2])], clusters, emb, 3, short)
+    assert out.shape == (1, 3, 4)
+    assert np.allclose(out[0, 0] / np.linalg.norm(out[0, 0]), np.array([1, 1, 0, 0]) / np.sqrt(2))
+    assert np.allclose(out[0, 1] / np.linalg.norm(out[0, 1]), [0, 0, 1, 0])
+    assert np.allclose(out[0, 2], short[0])                      # no third cluster: short vector
+    assets = make_assets()
+    batch = RetrievalBatch(assets, HISTORIES)
+    derived = MultiRoute(4, "clusters", 2).retrieve(batch, 8)
+    for history, items in zip(HISTORIES, derived):
+        assert len(items) <= 8 and not {i for i, _ in items} & set(history)

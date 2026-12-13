@@ -20,7 +20,7 @@ def build_routes(cfg: Mapping) -> dict:
     cf, cl, co, ex = cfg["cf"], cfg["cluster"], cfg["cold"], cfg["explore"]
     factories = {
         "seq": lambda: SeqRoute(),
-        "multi": lambda: MultiRoute(cfg["multi_per_interest"]),
+        "multi": lambda: MultiRoute(cfg["multi_per_interest"], cfg["multi_source"], cfg["multi_interests"]),
         "cf": lambda: CFRoute(cf["recent"], cf["decay"], cf["weights"], cf["depth"], cfg["rrf_constant"]),
         "cluster": lambda: ClusterRoute(cl["level"], cl["seq_window"], cl["deficit_ratio"], cl["max_clusters"]),
         "cold": lambda: ColdRoute(co["max_freq"], co["w_max"], co["w_last"], co["history"], co["sources"]),
