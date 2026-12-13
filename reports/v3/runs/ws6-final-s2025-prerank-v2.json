@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "git_commit": "818cc12c2f234bcd0a4fd89f8b647e9a30ea370d",
+  "created_at": "2026-12-13T14:10:40+00:00",
+  "run_id": "ws6-final-s2025-prerank-v2",
+  "workstream": "WS6",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 50,
+  "seed": 2025,
+  "metrics": {
+    "HR@10": 0.1354,
+    "NDCG@10": 0.0784642576707481,
+    "MRR": 0.06826332692823325,
+    "HR@3": 0.0718,
+    "Recall@400": 0.4174,
+    "cond_HR@10": 0.3243890752275994,
+    "p95_ms": null,
+    "coverage@10": 0.37611862643080124,
+    "ILD@10": 0.1546981832391218,
+    "lowfreq_HR@10": 0.05204872646733112
+  },
+  "config_sha256": "a3c7010cc381f2ef90e11fabb48010b253011e50c74ed15f04c4b7cbc51c32f1",
+  "artifact_dir": "v3/ranker/ws6-final-s2025-pv2",
+  "pool": "ws5",
+  "user_model": "ws4",
+  "paired_vs_v2": {
+    "HR@10": {
+      "diff": 0.0214,
+      "ci_low": 0.0146,
+      "ci_high": 0.0286
+    },
+    "NDCG@10": {
+      "diff": 0.012385086708299542,
+      "ci_low": 0.008749954341125965,
+      "ci_high": 0.01629659513373812
+    },
+    "HR@3": {
+      "diff": 0.0112,
+      "ci_low": 0.0062,
+      "ci_high": 0.0164
+    }
+  },
+  "notes": "ranker_v2_s2025 (published model) evaluated on WS5 prerank_v2_s2025 (distilled from its teacher) top-200; also prerank_ce_v2_s2025 and seq views"
+}
