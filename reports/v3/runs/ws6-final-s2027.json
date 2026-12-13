@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "git_commit": "b3429a3284d645771087386bb1d69c55ff5136f1",
+  "created_at": "2026-12-13T14:37:41+00:00",
+  "run_id": "ws6-final-s2027",
+  "workstream": "WS6",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 50,
+  "seed": 2027,
+  "metrics": {
+    "HR@10": 0.1338,
+    "NDCG@10": 0.07829260665402633,
+    "MRR": 0.06904268615670053,
+    "HR@3": 0.0716,
+    "Recall@400": 0.4266,
+    "cond_HR@10": 0.3118881118881119,
+    "p95_ms": 11.37389724899549,
+    "coverage@10": 0.3520811654526535,
+    "ILD@10": 0.15098909347303574,
+    "lowfreq_HR@10": 0.046511627906976744
+  },
+  "config_sha256": "e55200e0f2b506a50e7ff3d41721971c18fdc54d6c8b14c3b1acf8ca2fb64bbe",
+  "artifact_dir": "v3/ranker/ws6-final-s2027",
+  "pool": "ws5",
+  "user_model": "ws4",
+  "paired_vs_v2": {
+    "HR@10": {
+      "diff": 0.0198,
+      "ci_low": 0.013,
+      "ci_high": 0.027
+    },
+    "NDCG@10": {
+      "diff": 0.012213435691577767,
+      "ci_low": 0.008643966960375941,
+      "ci_high": 0.01582192854782984
+    },
+    "HR@3": {
+      "diff": 0.011,
+      "ci_low": 0.0058,
+      "ci_high": 0.016
+    }
+  }
+}
