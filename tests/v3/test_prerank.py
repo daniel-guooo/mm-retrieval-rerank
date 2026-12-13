@@ -113,3 +113,23 @@ def test_model_save_load_roundtrip(tmp_path):
     assert blob["routes"] == ["seq", "cf"]
     pool = toy_pool()
     assert np.allclose(score_arrays(model, pool), score_arrays(loaded, pool), equal_nan=True)
+
+
+def test_serving_scorer_aligns_with_pool_items():
+    from mmrr.v3.prerank.serving import PreRankScorer
+    from mmrr.v3.retrieval.base import merge_one
+
+    rng = np.random.default_rng(0)
+    item_ids = np.arange(10) * 2 + 1
+    emb = rng.normal(size=(10, 6)).astype(np.float32)
+    scorer = PreRankScorer(PreRanker(6, 2, 8), ["seq", "cf"], item_ids, emb, np.arange(10))
+    pool = merge_one({"seq": [(1, 0.9), (3, 0.5), (5, 0.2)], "cf": [(7, 1.0), (999, 0.5)]}, {"seq": 3, "cf": 2}, 5)
+    state = type("S", (), {"short": rng.normal(size=(1, 6)).astype(np.float32)})()
+    scores = scorer.score(state, [pool])[0]
+    assert scores.shape == (len(pool),) and np.isfinite(scores).all()
+    unknown = pool.items.index(999)
+    assert scores[unknown] == scores.min()
+    from mmrr.v3.slate.types import Pool
+
+    plain = Pool(pool.items, pool.route_scores, pool.route_ranks)
+    assert np.allclose(scorer.score(state, [plain])[0], scores)

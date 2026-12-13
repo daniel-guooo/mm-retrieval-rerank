@@ -319,3 +319,26 @@ def test_commands_are_discovered():
 
     found = discover()
     assert "v3-retrieve" in found and "v3-prerank" in found
+
+
+def test_serving_adapters_share_one_batch(monkeypatch):
+    from types import SimpleNamespace
+
+    from mmrr.v3.retrieval import serving
+
+    assets = make_assets()
+    monkeypatch.setattr(serving, "load_assets", lambda cfg, user_model: assets)
+    monkeypatch.setattr(serving, "_config", lambda spec: settings.check(dict(CFG)))
+    ctx = SimpleNamespace(user_model=assets.backend)
+    routes = serving.routes({}, ctx)
+    assert set(routes) == set(CFG["quotas"])
+    state = assets.backend.encode([HISTORIES[0]])
+    outputs = {name: route.retrieve(state, CFG["quotas"][name]) for name, route in routes.items()}
+    assert len(outputs["seq"][0]) == CFG["budget"]            # seq goes to the budget for the top-up
+    first = routes["seq"].shared.batch(state)
+    assert routes["cf"].shared.batch(state) is first          # one batch per request state
+    pool = serving.merge({}, ctx)(outputs, CFG["quotas"], CFG["budget"])[0]
+    assert CFG["budget"] <= len(pool) <= sum(CFG["quotas"].values())
+    from mmrr.v3.slate.types import pool_sources
+
+    assert all(isinstance(s, list) and all(r in CFG["quotas"] for r in s) for s in pool_sources(pool))
