@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "git_commit": "6926e9434390c1b6ccbb1acc153c28b6a8c162dd",
+  "created_at": "2026-12-13T11:01:54+00:00",
+  "run_id": "ws8-kr-fuse-final-s2025-ws8-kr-ple-s2025-test",
+  "workstream": "WS8",
+  "split": "test",
+  "protocol": "C",
+  "history_len": 30,
+  "seed": 2025,
+  "metrics": {
+    "NDCG@10": 0.26131448036733274,
+    "HR@10": null,
+    "Recall@400": null,
+    "MRR": null,
+    "long_view@10": 0.12839163822525598,
+    "watch_pct@10": 0.4060377385948845,
+    "play_s@10": 9.068349669368603,
+    "like@10": 0.004767491467576792,
+    "hate@10": 0.0009492320819112629,
+    "satisfaction": 0.1322098976109215,
+    "long_view@10_diff_vs_click": 0.006996587030716725,
+    "watch_pct@10_diff_vs_click": 0.0014903856903861307,
+    "p95_ms": null
+  },
+  "config_sha256": "c2b630f6567c86aef41d6dfe816bcc5a05c3af218541ebdab05c33c956c1b90d",
+  "artifact_dir": "v3/feedback/ws8-kr-fuse-final-s2025",
+  "frozen": true,
+  "fusion_weights": {
+    "long_view": 2.0,
+    "like": 0.0,
+    "watch": 0.0,
+    "hate": -0.5
+  },
+  "note": "KuaiRand fused ranking of each user's random-exposure list; NDCG@10 uses long_view."
+}

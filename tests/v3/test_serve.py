@@ -432,11 +432,16 @@ needs_bundle = pytest.mark.skipif(
     reason="needs the shared V3 bundle, the CLIP cache and WS3 artifacts")
 
 
+def registered_artifacts() -> dict[str, str]:
+    """Artifact names serve.json points at for the user model, pre-ranker and ranker."""
+    cfg = load_config(paths.CONFIG_DIR / "serve.json", SCHEMA)
+    return {stage: str((cfg[stage] or {}).get("path", "")).split(":", 1)[-1].rstrip("/")
+            for stage in ("user_model", "prerank", "ranker")}
+
+
 needs_v3_modules = pytest.mark.skipif(
-    BUNDLE is None or not (BUNDLE / "artifacts" / "ws4" / "user_model_idclip_v1_s2025" / "full").is_dir()
-    or not (BUNDLE / "artifacts" / "ws5" / "prerank_v1").is_dir()
-    or not (BUNDLE / "artifacts" / "ws6" / "ranker_v1").is_dir(),
-    reason="needs the WS4 user model, WS5 prerank_v1 and WS6 ranker_v1 in the shared store")
+    BUNDLE is None or not all(name and (BUNDLE / name).is_dir() for name in registered_artifacts().values()),
+    reason="needs the user model, pre-ranker and ranker registered in serve.json in the shared store")
 
 
 @pytest.fixture(scope="module")
@@ -490,13 +495,10 @@ def test_registered_serve_json_runs_the_v3_path(real_v3_recommender):
     slate = rec.recommend([3176, 16351, 17865, 17698], 10)
     assert len(slate.items) == 10 and len(set(slate.items)) == 10
     assert slate.fallbacks == [] and slate.fallback_level == 0
-    # versions name the artifacts serve.json registers (WS9 switches them at the freeze)
-    def name(stage):
-        return rec.cfg[stage]["path"].rstrip("/").rsplit("/", 1)[-1]
-
-    assert slate.model_versions["ranker"].startswith(name("ranker") + "@")
-    assert slate.model_versions["prerank"].startswith(name("prerank") + "@")
-    assert slate.model_versions["user_model"].startswith(name("user_model") + "/full@")
+    names = {stage: path.rsplit("/", 1)[-1] for stage, path in registered_artifacts().items()}
+    assert slate.model_versions["ranker"].startswith(names["ranker"] + "@")
+    assert slate.model_versions["prerank"].startswith(names["prerank"] + "@")
+    assert slate.model_versions["user_model"].startswith(names["user_model"] + "/full@")
 
 
 @needs_bundle

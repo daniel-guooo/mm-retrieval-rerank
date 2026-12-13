@@ -65,6 +65,7 @@ SCHEMA = {
 OPTIONAL = {
     "lr_decay_epochs": (int, 0),     # > 0: cosine decay to 5% of lr over this many epochs after warmup
     "ema_decay": (float, 0.0),       # > 0: evaluate and export an exponential moving average of the weights
+    "window_bucket": (bool, True),   # window mode: group users of similar length into batches (less padding)
 }
 
 CONFIG_PATH = paths.CONFIG_DIR / "user_model.json"

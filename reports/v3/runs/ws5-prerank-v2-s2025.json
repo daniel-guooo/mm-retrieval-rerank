@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "git_commit": "75955ed5a7806cc56f668e58196604b876c73a30",
+  "created_at": "2026-12-13T12:35:22+00:00",
+  "run_id": "ws5-prerank-v2-s2025",
+  "workstream": "WS5",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 50,
+  "seed": 2025,
+  "config_sha256": "558958a80fa67c98a250111449226cfce383124ddf98c038777496d8b4940c74",
+  "artifact_dir": "v3/prerank/ws5-prerank-v2-s2025",
+  "metrics": {
+    "Recall@100": 0.3276,
+    "Recall@200": 0.4174,
+    "pool_recall": 0.6038,
+    "retention@200": 0.6912885061278569,
+    "ranker_hit_retention": 1.0,
+    "p95_ms": 1.1205788499808016
+  }
+}

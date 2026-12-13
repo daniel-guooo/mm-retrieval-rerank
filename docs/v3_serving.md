@@ -71,7 +71,7 @@ python scripts/pipeline.py v3-leaderboard
 - 粗排不可用时，按合并器自带的顺序取前 200（WS5 的合并器是 seq 加权 RRF，验证集前 200 召回 42.0%；等权 RRF 只有 36.7%）；候选池没有分数时才用 RRF(60)。
 - 精排不可用时，把能拿到的模型分各自在本请求的候选内做 z-score，再等权相加：用户模型分、V2 E2 DIN（DIN 失败换 LightGBM）、粗排模型分（粗排走了兜底就不算）。`model_versions.ranker` 写成 `fusion:user_model+v2_din+prerank` 这样的形式。只剩一个分数时直接用它；一个都没有时用池内顺序。等权、不调参，理由和数字见 [WS7 报告](../reports/v3/ws7-serving.md) 第 11 节。
 
-`configs/v3/serve.json` 已登记 WS4 用户模型、WS5 召回和粗排（`budget` 650）、WS6 精排 `ranker_v1`，正常请求没有降级码（级别 0）。`torch_threads`（默认 1）在加载时设置 torch 线程数：单请求很小，torch 默认的多线程会让 P95 从约 20 ms 涨到约 150 ms；0 表示不改。`Recommender.from_config` 会先跑两次预热请求。
+`configs/v3/serve.json` 已登记第二版链路：WS4 `user_model_ws3_v2_s2025`、WS5 召回（`budget` 650）和蒸馏粗排 `prerank_v2_s2025`、WS6 精排 `ranker_v2_s2025`，正常请求没有降级码（级别 0）。三个阶段必须建立在同一个 WS4 模型上，换模型时用 `mmrr.v3.release.spec.check_chain` 检查；WS9 冻结时要求它与 `configs/v3/release.json` 的主线一致。`torch_threads`（默认 1）在加载时设置 torch 线程数：单请求很小，torch 默认的多线程会让 P95 从约 20 ms 涨到约 150 ms；0 表示不改。`Recommender.from_config` 会先跑两次预热请求。
 
 `v3-slate --serve` 对每个查询跑 `Recommender.prepare()`（列表规则之前的全部阶段），用这些输入做 λ 扫描、导出和发布，`slate.jsonl` 每行带自己的降级码。
 
