@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "git_commit": "69e5f30ab518982c153712caab118b7b1c26c72b",
+  "created_at": "2026-12-13T06:59:47+00:00",
+  "run_id": "ws4-um-idclip-v1-s2025",
+  "workstream": "WS4",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 50,
+  "seed": 2025,
+  "metrics": {
+    "Recall@100": 0.3246,
+    "Recall@200": 0.4168,
+    "Recall@400": 0.5288,
+    "HR@1": 0.0258,
+    "HR@3": 0.0606,
+    "HR@10": 0.1214,
+    "HR@20": 0.1664,
+    "HR@50": 0.2504,
+    "NDCG@3": 0.045687665317857694,
+    "NDCG@10": 0.06737050855825799,
+    "MRR": 0.059020140227857766,
+    "coverage@10": 0.26914672216441204,
+    "lowfreq_HR@10": 0.019318181818181818,
+    "lowfreq_Recall@400": 0.2636363636363636,
+    "p95_ms": 1.7630719000408124
+  },
+  "config_sha256": "93b63f57cbb7fdb1509c20c5bf13ceb8cae50592870d9a30cea2d69fbc833017",
+  "artifact_dir": "artifacts/ws4/user_model_idclip_v1_s2025",
+  "item_encoding": [
+    "id",
+    "content"
+  ],
+  "loss": "full_softmax_ce",
+  "folds": [
+    "fold0",
+    "fold1",
+    "fold2",
+    "fold3",
+    "fold4",
+    "full"
+  ],
+  "paired_vs_v2": {
+    "HR@10": {
+      "metric": "HR@10",
+      "n": 5000,
+      "baseline": 0.114,
+      "variant": 0.1214,
+      "diff": 0.0074,
+      "ci_low": -0.0006,
+      "ci_high": 0.015404999999999973,
+      "significant": false
+    },
+    "NDCG@10": {
+      "metric": "NDCG@10",
+      "n": 5000,
+      "baseline": 0.06607917096244857,
+      "variant": 0.06737050855825799,
+      "diff": 0.0012913375958094177,
+      "ci_low": -0.0034257738453948145,
+      "ci_high": 0.0061504503750219935,
+      "significant": false
+    }
+  },
+  "note": "WS4 v1: ID + CLIP content, cosine/0.07, EMA 0.999, lr decay 16, bf16; seed 2025; full + fold0..4"
+}

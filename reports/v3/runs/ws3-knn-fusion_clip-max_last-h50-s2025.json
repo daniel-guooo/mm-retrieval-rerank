@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "git_commit": "49a550a4a9aeae5e3986b1e99f48014c6ca234be",
+  "created_at": "2026-12-13T05:36:55+00:00",
+  "run_id": "ws3-knn-fusion_clip-max_last-h50-s2025",
+  "workstream": "WS3",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 50,
+  "seed": 2025,
+  "metrics": {
+    "HR@1": 0.006,
+    "HR@3": 0.0124,
+    "HR@10": 0.0304,
+    "HR@20": 0.046,
+    "HR@50": 0.0712,
+    "NDCG@3": 0.009749904965000123,
+    "NDCG@10": 0.01605758476534773,
+    "MRR": 0.014683791134781177,
+    "Recall@100": 0.0974,
+    "Recall@200": 0.1324,
+    "Recall@400": 0.1804,
+    "lowfreq_HR@10": 0.035437430786267994,
+    "lowfreq_Recall@400": 0.1805094130675526
+  },
+  "config_sha256": "8e09873f72868a74abc5e934f286df0e38f0de07ef80841b9de7330a653047e0",
+  "artifact_dir": "artifacts/ws3/vectors_clip/fusion_clip",
+  "note": "single-route kNN over fusion_clip vectors, query max_last (0.75 max + 0.25 last)"
+}
