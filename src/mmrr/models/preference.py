@@ -47,6 +47,12 @@ def preference_loss(policy_margin, reference_margin, chosen_yes, beta, hardness=
     return -F.logsigmoid(scale * signed_delta).mean()
 
 
+def pairwise_margin_loss(margins):
+    """Each adjacent pair contains the positive candidate followed by its negative."""
+    pairs = margins.float().reshape(-1, 2)
+    return F.softplus(pairs[:, 1] - pairs[:, 0]).mean()
+
+
 @contextmanager
 def nodo_noise(model, sigma):
     """Keep one noise draw live through forward and checkpoint recomputation."""
