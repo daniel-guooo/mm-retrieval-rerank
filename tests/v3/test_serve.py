@@ -8,7 +8,8 @@ import pytest
 from mmrr.v3 import paths
 from mmrr.v3.config import load_config
 from mmrr.v3.serve import (
-    SCHEMA, Components, Recommender, _proportional, fallback_level, fuse, model_version, quota_merge, resolve,
+    SCHEMA, Components, Recommender, _proportional, artifact_version, fallback_level, fuse, model_version,
+    quota_merge, resolve,
     rrf_scores, zscore,
 )
 from mmrr.v3.slate.policy import SCHEMA as SLATE_SCHEMA, SlatePolicy, with_rules
@@ -400,6 +401,17 @@ def test_model_version_names_artifact_fold_and_weights_digest():
     assert model_version(object(), spec) == "user_model_idclip_v1_s2025/full"
 
 
+def test_artifact_version_reads_the_weights_digest_from_the_manifest(tmp_path, monkeypatch):
+    monkeypatch.setenv("MMRR_SHARED_ROOT", str(tmp_path))
+    root = tmp_path / "artifacts" / "ws6" / "ranker_v1"
+    root.mkdir(parents=True)
+    spec = {"factory": "m:f", "path": "shared:artifacts/ws6/ranker_v1"}
+    assert artifact_version(spec) == "ranker_v1"                              # no manifest yet
+    (root / "MANIFEST.json").write_text(json.dumps({"files": {"model.pt": "6bc6565cfe030113c49f"}}))
+    assert artifact_version(spec) == "ranker_v1@6bc6565cfe03"
+    assert artifact_version({"factory": "m:f"}) == "m:f"
+
+
 def test_resolve_prefixes(tmp_path, monkeypatch):
     monkeypatch.setenv("MMRR_SHARED_ROOT", str(tmp_path))
     assert resolve("shared:a/b") == tmp_path.resolve() / "a" / "b"
@@ -422,8 +434,9 @@ needs_bundle = pytest.mark.skipif(
 
 needs_v3_modules = pytest.mark.skipif(
     BUNDLE is None or not (BUNDLE / "artifacts" / "ws4" / "user_model_idclip_v1_s2025" / "full").is_dir()
-    or not (BUNDLE / "artifacts" / "ws5" / "prerank_v1").is_dir(),
-    reason="needs the WS4 user model and WS5 prerank_v1 in the shared store")
+    or not (BUNDLE / "artifacts" / "ws5" / "prerank_v1").is_dir()
+    or not (BUNDLE / "artifacts" / "ws6" / "ranker_v1").is_dir(),
+    reason="needs the WS4 user model, WS5 prerank_v1 and WS6 ranker_v1 in the shared store")
 
 
 @pytest.fixture(scope="module")
@@ -471,11 +484,22 @@ def test_registered_serve_json_runs_the_v3_path(real_v3_recommender):
     rec = real_v3_recommender
     assert rec.c.startup_fallbacks == [] and rec.c.user_model is not None and rec.c.prerank is not None
     assert set(rec.c.routes) == set(rec.c.quotas) and rec.c.budget == 650
+    assert rec.c.ranker is not None
     slate = rec.recommend([3176, 16351, 17865, 17698], 10)
     assert len(slate.items) == 10 and len(set(slate.items)) == 10
-    assert slate.fallbacks == ["ranker_unavailable"] and slate.fallback_level == 1
-    assert slate.model_versions["ranker"] == "fusion:user_model+v2_din+prerank"
+    assert slate.fallbacks == [] and slate.fallback_level == 0
+    assert slate.model_versions["ranker"].startswith("ranker_v1@")
+    assert slate.model_versions["prerank"].startswith("prerank_v1@")
     assert slate.model_versions["user_model"].startswith("user_model_idclip_v1_s2025/full@")
+
+
+@needs_bundle
+@needs_v3_modules
+def test_real_ranker_outage_uses_the_fused_fallback(real_v3_recommender, monkeypatch):
+    monkeypatch.setattr(real_v3_recommender.c, "ranker", None)
+    slate = real_v3_recommender.recommend([3176, 16351, 17865, 17698], 10)
+    assert slate.fallbacks == ["ranker_unavailable"] and slate.fallback_level == 1
+    assert slate.model_versions["ranker"] == "fusion:user_model+v2_din+prerank" and len(slate.items) == 10
 
 
 def test_serve_queries_feed_v3_slate_with_per_query_fallbacks(tmp_path):
