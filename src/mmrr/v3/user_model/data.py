@@ -184,10 +184,11 @@ def _pad(rows: list[np.ndarray], width: int) -> np.ndarray:
 
 
 def window_batches(data: TrainData, history_len: int, batch_targets: int, rng: np.random.Generator,
-                   long_sequences: str = "random") -> Iterator[Batch]:
+                   long_sequences: str = "random", bucket: bool = True) -> Iterator[Batch]:
     """Causal windows of up to ``history_len + 1`` items; every position is a target.
 
-    Users are shuffled, bucketed by length inside chunks to limit padding, cut into batches of about
+    Users are shuffled, bucketed by length inside chunks to limit padding (``bucket=False`` keeps the
+    shuffled order, so long and short users share batches), cut into batches of about
     ``batch_targets`` targets, and the batch order is shuffled again.
     """
     span = history_len + 1
@@ -201,7 +202,9 @@ def window_batches(data: TrainData, history_len: int, batch_targets: int, rng: n
     chunk = max(1, batch_targets // 4) * 50
     batches = []
     for lo in range(0, len(order), chunk):
-        part = sorted(order[lo:lo + chunk].tolist(), key=lambda i: (len(windows[i][1]), i))
+        part = order[lo:lo + chunk].tolist()
+        if bucket:
+            part = sorted(part, key=lambda i: (len(windows[i][1]), i))
         current, count = [], 0
         for i in part:
             current.append(i)

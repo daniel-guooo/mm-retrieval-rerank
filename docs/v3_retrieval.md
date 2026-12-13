@@ -40,9 +40,22 @@ python scripts/pipeline.py v3-retrieve --run-id ws5-pool-v1 --splits none --fina
 python scripts/pipeline.py v3-prerank --run-id ws5-prerank-v1 --pool $MMRR_SHARED_ROOT/artifacts/ws5/pool_v1 \
   --record --publish prerank_v1
 
+# 用 WS6 精排蒸馏粗排（纯 listwise KL；--teacher 目录里要有 teacher/train/fold{k}_scores.npz 和 teacher/val/scores.npz）
+python scripts/pipeline.py v3-prerank --run-id ws5-prerank-v2-s2025 --pool $MMRR_SHARED_ROOT/artifacts/ws5/pool_v2_s2025 \
+  --user-model $MMRR_SHARED_ROOT/artifacts/ws4/user_model_ws3_v2_s2025 --teacher $MMRR_SHARED_ROOT/artifacts/ws6/ranker_v2_s2025 \
+  --set distill_from='"ranker"' --set ce_weight=0.0 --record --publish prerank_v2_s2025
+
+# 已有粗排在精排上的保留率（不训练）；--set keep=100 看更小的保留数
+python scripts/pipeline.py v3-prerank --run-id ws5-prerank-eval --pool <pool> --user-model <user model> \
+  --evaluate $MMRR_SHARED_ROOT/artifacts/ws5/prerank_v2_s2025 --ranker-val <ws6 ranker artifact>
+
 # 配额调参（每路 ≤3 档，坐标搜索，目标为固定粗排下的前 200 Recall）
 python scripts/pipeline.py v3-retrieval-tune --run-id ws5-tune --prerank-model \
   $MMRR_OUTPUT_ROOT/v3/prerank/ws5-prerank-v1/model_full.pt
+
+# 配额的端到端复核：召回 → 合并 → 粗排前 200 → 精排，HR@10 与配对检验
+python scripts/pipeline.py v3-retrieval-e2e --run-id ws5-e2e --settings '[{"seq":500,"multi":20,"cf":25,"cluster":50,"cold":25,"explore":10}, {"seq":650}]' \
+  --prerank <prerank>/model_full.pt --ranker '{"factory": "mmrr.v3.ranker.scoring:factory", "path": "shared:artifacts/ws6/<ranker>"}'
 ```
 
 - 用户模型默认读 `configs/v3/retrieval.json` 的 `user_model.artifact`（共享区 `artifacts/` 下），`--user-model` / `--user-model-kind {ws4,v2_tower}` 可覆盖；`v2_tower` 是 WS4 发布前的替身（目录里放 `full/`、`fold{k}/` 的 V2 双塔 checkpoint 和 index）。
