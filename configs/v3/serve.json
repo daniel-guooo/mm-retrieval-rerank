@@ -16,7 +16,7 @@
   },
   "prerank": {
     "factory": "mmrr.v3.prerank.serving:scorer",
-    "path": "shared:artifacts/ws5/prerank_ce_v2_s2025"
+    "path": "shared:artifacts/ws5/prerank_v2_s2025"
   },
   "ranker": {
     "factory": "mmrr.v3.ranker.scoring:factory",
