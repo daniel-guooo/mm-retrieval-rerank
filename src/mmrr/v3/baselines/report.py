@@ -112,7 +112,7 @@ def fmt_interval(result: dict, pct: bool) -> str:
 
 
 def tuning_markdown(table: list[dict]) -> str:
-    best = best_points(table)
+    """Marks the point whose parameters equal the final config in configs/v3/baselines.json."""
     lines = ["| 模型 | 点 | 改动（相对基准） | 最佳轮 | HR@10 | NDCG@10 | Recall@400 |", "|---|---|---|---|---|---|---|"]
     from mmrr.v3.baselines import runner
 
@@ -121,7 +121,8 @@ def tuning_markdown(table: list[dict]) -> str:
         grid = cfg["grids"].get(row["model"])
         point = int(row["point"])
         change = json.dumps(grid["points"][point], ensure_ascii=False) if grid and point < len(grid["points"]) else ""
-        mark = " **(选中)**" if best[row["model"]]["run_id"] == row["run_id"] else ""
+        chosen = json.loads(row["params"]) == cfg["models"][row["model"]]
+        mark = " **(选中)**" if chosen else ""
         lines.append(f"| {row['model']} | t{point:02d}{mark} | {change or '基准'} | {row['best_epoch']} | "
                      f"{float(row['HR@10']) * 100:.2f}% | {float(row['NDCG@10']):.4f} | "
                      f"{float(row['Recall@400']) * 100:.2f}% |")
