@@ -1,2 +1,6 @@
 run_id,workstream,split,protocol,history_len,seed,Recall@400,HR@10,NDCG@10,MRR,coverage@10,ILD@10,lowfreq_HR@10,p95_ms,config_sha256,artifact_dir
 v2-frozen-val,V2,val,A,5,2025,0.29300,0.11400,0.06608,,,,,,v2-frozen,seed_outputs/v2_reference/val_frozen_v2
+ws3-knn-aligned_v1-max_last-h50-s2025,WS3,val,A,50,2025,0.35620,0.05660,0.02871,0.02642,,,0.03876,,8e09873f72868a74abc5e934f286df0e38f0de07ef80841b9de7330a653047e0,artifacts/ws3/vectors_aligned
+ws3-knn-aligned_v1-max_last-h5-s2025,WS3,val,A,5,2025,0.35400,0.05480,0.02767,0.02573,,,0.03987,,8e09873f72868a74abc5e934f286df0e38f0de07ef80841b9de7330a653047e0,artifacts/ws3/vectors_aligned
+ws3-knn-fusion_clip-max_last-h50-s2025,WS3,val,A,50,2025,0.18040,0.03040,0.01606,0.01468,,,0.03544,,8e09873f72868a74abc5e934f286df0e38f0de07ef80841b9de7330a653047e0,artifacts/ws3/vectors_clip/fusion_clip
+ws3-knn-fusion_clip-max_last-h5-s2025,WS3,val,A,5,2025,0.18040,0.03020,0.01608,0.01478,,,0.03654,,8e09873f72868a74abc5e934f286df0e38f0de07ef80841b9de7330a653047e0,artifacts/ws3/vectors_clip/fusion_clip

@@ -16,6 +16,8 @@ def add_arguments(p):
     add_common(p)
     p.add_argument("--fold", default="all", help="all | full | 0..4 (comma separated)")
     p.add_argument("--name", default=align.NAME)
+    p.add_argument("--model-seed", type=int, default=None,
+                   help="seed replicate (init + sampling only; folds stay on the config seed)")
 
 
 def folds_arg(value: str, folds: int) -> list:
@@ -30,5 +32,6 @@ def run(args):
     for fold in folds_arg(args.fold, cfg["folds"]):
         label = "full" if fold is None else f"fold{fold}"
         result = align.run(args.data_root, args.items_root, cfg, fold, args.name,
-                           log=lambda m, label=label: print(f"[{label}] {m}", flush=True), behavior=behavior)
+                           log=lambda m, label=label: print(f"[{label}] {m}", flush=True), behavior=behavior,
+                           model_seed=args.model_seed)
         print(json.dumps(result), flush=True)

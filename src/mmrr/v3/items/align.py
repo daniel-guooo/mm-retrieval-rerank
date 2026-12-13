@@ -171,8 +171,12 @@ def fit(dense: np.ndarray, tags: np.ndarray, n_tags: int, a: np.ndarray, b: np.n
 
 
 def run(data_root: Path, items_root: Path, cfg: dict, fold: int | None, name: str = NAME, log=None,
-        behavior: TrainingBehavior | None = None) -> dict:
-    """Fit and write vectors/<name>[/fold{k}]/; skips a version whose meta.json already exists."""
+        behavior: TrainingBehavior | None = None, model_seed: int | None = None) -> dict:
+    """Fit and write vectors/<name>[/fold{k}]/; skips a version whose meta.json already exists.
+
+    ``cfg["seed"]`` fixes the fold assignment (shared with the WS0 query tables); ``model_seed``
+    (default: the same value) only changes initialization and pair sampling, for seed replicates.
+    """
     import torch
 
     target = vector_dir(items_root, name, fold)
@@ -186,7 +190,7 @@ def run(data_root: Path, items_root: Path, cfg: dict, fold: int | None, name: st
     a, b, kind = positive_pairs(users, index, cfg["align_window"], cfg["align_positive_pairs"],
                                 cfg["align_co_occurrence_span"])
     weights = pair_weights(a, b, kind, freq, cfg["align_kind_weights"], cfg["align_popularity"])
-    seed = cfg["seed"] + (0 if fold is None else fold + 1)
+    seed = (cfg["seed"] if model_seed is None else model_seed) + (0 if fold is None else fold + 1)
     vectors, state, history = fit(dense, tags, n_tags, a, b, weights, cfg, seed, log=log)
     target.mkdir(parents=True, exist_ok=True)
     torch.save(state, target / "aligner.pt")

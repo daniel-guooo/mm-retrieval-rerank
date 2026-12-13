@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "git_commit": "49a550a4a9aeae5e3986b1e99f48014c6ca234be",
+  "created_at": "2026-12-13T05:36:55+00:00",
+  "run_id": "ws3-knn-aligned_v1-max_last-h5-s2025",
+  "workstream": "WS3",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 5,
+  "seed": 2025,
+  "metrics": {
+    "HR@1": 0.0094,
+    "HR@3": 0.02,
+    "HR@10": 0.0548,
+    "HR@20": 0.0914,
+    "HR@50": 0.1444,
+    "NDCG@3": 0.015511764472143039,
+    "NDCG@10": 0.027670489929513337,
+    "MRR": 0.025733761858911207,
+    "Recall@100": 0.2022,
+    "Recall@200": 0.2718,
+    "Recall@400": 0.354,
+    "lowfreq_HR@10": 0.03986710963455149,
+    "lowfreq_Recall@400": 0.1893687707641196
+  },
+  "config_sha256": "8e09873f72868a74abc5e934f286df0e38f0de07ef80841b9de7330a653047e0",
+  "artifact_dir": "artifacts/ws3/vectors_aligned",
+  "note": "single-route kNN over aligned_v1 vectors, query max_last (0.75 max + 0.25 last)"
+}
