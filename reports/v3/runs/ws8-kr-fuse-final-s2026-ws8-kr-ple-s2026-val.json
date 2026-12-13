@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "git_commit": "6926e9434390c1b6ccbb1acc153c28b6a8c162dd",
+  "created_at": "2026-12-13T11:16:39+00:00",
+  "run_id": "ws8-kr-fuse-final-s2026-ws8-kr-ple-s2026-val",
+  "workstream": "WS8",
+  "split": "val",
+  "protocol": "C",
+  "history_len": 30,
+  "seed": 2026,
+  "metrics": {
+    "NDCG@10": 0.25125022678597936,
+    "HR@10": null,
+    "Recall@400": null,
+    "MRR": null,
+    "long_view@10": 0.11818865653678351,
+    "watch_pct@10": 0.3947293058683393,
+    "play_s@10": 8.425233699413269,
+    "like@10": 0.004949601323905522,
+    "hate@10": 0.0010982398074319243,
+    "satisfaction": 0.12204001805325712,
+    "long_view@10_diff_vs_click": 0.0076726342710997444,
+    "watch_pct@10_diff_vs_click": 0.0007436576011719987,
+    "p95_ms": null
+  },
+  "config_sha256": "c2b630f6567c86aef41d6dfe816bcc5a05c3af218541ebdab05c33c956c1b90d",
+  "artifact_dir": "v3/feedback/ws8-kr-fuse-final-s2026",
+  "frozen": false,
+  "fusion_weights": {
+    "long_view": 2.0,
+    "like": 0.0,
+    "watch": 0.0,
+    "hate": -0.5
+  },
+  "note": "KuaiRand fused ranking of each user's random-exposure list; NDCG@10 uses long_view."
+}

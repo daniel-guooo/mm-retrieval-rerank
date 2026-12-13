@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "git_commit": "6a474291604907e9c43f45e09cc61d3ceadb0703",
+  "created_at": "2026-12-13T11:35:52+00:00",
+  "run_id": "ws8-tsim-final-s2026-static",
+  "workstream": "WS8",
+  "split": "test",
+  "protocol": "B",
+  "history_len": 50,
+  "seed": 2026,
+  "metrics": {
+    "HR@10": 0.012047520776395784,
+    "NDCG@10": 0.006322652044437377,
+    "MRR": 0.006265551221786622,
+    "Recall@400": 0.11470243739193485,
+    "HR@10_new_day": 0.0,
+    "HR@10_new_train": 0.0,
+    "HR@10_seen": 0.04916353704335951,
+    "um_NDCG@10": 0.006336831143887463,
+    "um_HR@10": 0.011991745217245803,
+    "p95_ms": null
+  },
+  "config_sha256": "dc1943241a266291e80109d13e311bc384edbe993469ad6a9beb388d27762ab9",
+  "artifact_dir": "v3/feedback/ws8-tsim-final-s2026",
+  "frozen": true,
+  "mode": "static",
+  "fusion": {
+    "graph": {
+      "index": 2,
+      "graph_weight": 0.0,
+      "pop_weight": 0.1
+    },
+    "graph_nodecay": {
+      "index": 2,
+      "graph_weight": 0.0,
+      "pop_weight": 0.1
+    }
+  },
+  "note": "Protocol B streaming simulation (MicroLens time split); not comparable with protocol A."
+}

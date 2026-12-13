@@ -22,8 +22,8 @@
 # Environment (defaults in brackets):
 #   WS6_SEEDS ["2025 2026 2027"]  WS6_DEVICE [cuda]  WS6_NO_SHUTDOWN [0]  WS6_RESULTS_DIR [unset]
 #   WS6_POOL_PREFIX [pool_v2_s]  WS6_USER_MODEL_PREFIX [user_model_ws3_v2_s]
-#   WS6_PRERANK_PREFIX [unset; e.g. prerank_v2_s when a prerank of that pool exists -> prerank top-200 view,
-#                       else the seq top-200 view]
+#   WS6_PRERANK_PREFIX [unset; e.g. prerank_ce_v2_s: when artifacts/ws5/<prefix>{seed} is published by the
+#                       scoring step, also report its top-200 view (headline); else the seq top-200 view]
 #   WS6_WORKERS [2] (group building, ~3 GB each)  WS6_TEACHER_JOBS [2] (~3 GB each)  WS6_EPOCHS [3]
 #   WS6_ABLATIONS [0]  WS6_ABLATION_FRACTION [1.0; 0.2 on CPU]
 # Inputs under $MMRR_SHARED_ROOT: data/microlens, SHA256SUMS, seed_outputs (V2 frozen validation ranks,
@@ -81,7 +81,6 @@ for seed in $SEEDS; do
   COARSE=(--coarse seq)
   if [ -n "$PRERANK_PREFIX" ]; then
     BASE+=(--set "prerank_artifact=\"${PRERANK_PREFIX}${seed}\"")
-    COARSE=(--coarse prerank,seq)
   fi
   echo "=== seed $seed: $POOL, $UM ($(date -u +%H:%M))"
 
@@ -123,7 +122,12 @@ for seed in $SEEDS; do
   for k in 0 1 2 3 4; do [ -f "$T/train/fold${k}_scores.npz" ] || { echo "teacher fold $k failed"; exit 1; }; done
   python scripts/pipeline.py v3-ranker-teacher --run "$MAIN" --fold-runs "$MAIN-xfit" --folds '' >> "$LOG_DIR/$MAIN-teacher.log" 2>&1
 
-  # 5. validation scoring, latency, run record
+  # 5. validation scoring, latency, run record (prerank top-200 view when that prerank is published by now)
+  if [ -n "$PRERANK_PREFIX" ] && [ -f "$MMRR_SHARED_ROOT/artifacts/ws5/${PRERANK_PREFIX}${seed}/MANIFEST.json" ]; then
+    COARSE=(--coarse prerank,seq)
+  elif [ -n "$PRERANK_PREFIX" ]; then
+    echo "note: ${PRERANK_PREFIX}${seed} not published; reporting the seq top-200 view"
+  fi
   if [ ! -f "$RANKER/$MAIN/metrics.json" ]; then
     python scripts/pipeline.py v3-score-ranker --run "$MAIN" --groups "$G" --benchmark 200 "${COARSE[@]}" \
       --record "$MAIN" --seed "$seed" 2>&1 | tee -a "$LOG_DIR/$MAIN.log"
