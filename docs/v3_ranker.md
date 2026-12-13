@@ -65,6 +65,20 @@ V2 Top-400 池（WS5 到位前的开发池，也是 G2 第一条「同一 V2 池
 - `pool="v2_top400"` 是 WS5 `pool_v1` 发布前的替身：训练池按折用 V2 代码重新生成，验证池就是 V2 冻结版验证文件本身，
   所以和 V2 DIN 是同一批候选上的配对比较。
 
+## 定稿：ranker_v2_s{seed}（scripts/v3/run_ws6.sh）
+
+每个种子一条流水线：WS5 `pool_v2_s{seed}` + WS4 `user_model_ws3_v2_s{seed}` → 训练组 → 主 ranker → 5 个去掉第 k 折的
+交叉拟合 ranker（ID 表从第 k 折用户模型初始化）→ 教师分数（验证集 + 训练折）→ 验证集打分、延迟、运行记录 → 一个 tar。
+纯 CPU（4 核 / 15 GB）每个种子约 3 小时；一个容器跑一个种子时输出互不冲突。
+
+```bash
+export MMRR_SHARED_ROOT=/mnt/project-files/v3
+WS6_DEVICE=cpu WS6_NO_SHUTDOWN=1 WS6_SEEDS=2026 \
+  WS6_RESULTS_DIR=/mnt/project-files/v3/aws_results/ws6/s2026 bash scripts/v3/run_ws6.sh
+```
+
+环境变量、输入目录和时长见脚本头部注释。消融：`WS6_ABLATIONS=1 WS6_ABLATION_FRACTION=0.2`（只在第一个种子上做）。
+
 ## 产物
 
 `$MMRR_OUTPUT_ROOT/v3/ranker/<run>/`：`best.pt`（服务用检查点，只含 full 内容表）、`last.pt`（续跑）、`train_log.json`、

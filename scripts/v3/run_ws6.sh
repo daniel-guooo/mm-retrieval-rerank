@@ -1,36 +1,47 @@
 #!/usr/bin/env bash
-# WS6 final job (EC2, 1 GPU): ranker_v2_s{seed} for seeds 2025 2026 2027, each trained on WS5 pool_v2_s{seed}
-# with WS4 user_model_ws3_v2_s{seed} (signals and ID initialisation), plus the cross-fitted teacher scores
-# WS5 distils prerank_v2 from. Per seed:
+# WS6 final job: ranker_v2_s{seed}, each trained on WS5 pool_v2_s{seed} with WS4 user_model_ws3_v2_s{seed}
+# (signals and ID initialisation), plus the cross-fitted teacher scores WS5 distils prerank_v2 from.
+# Runs on CPU (WS6_DEVICE=cpu, 4 cores / 15 GB is enough) or on one GPU (default cuda). Per seed:
 #   1. training groups + validation pool                      (CPU, $WS6_WORKERS processes)
-#   2. main ranker, early stopping on the fixed validation pool (GPU)
-#   3. five cross-fitted rankers, fold k left out, same epochs  (GPU)
-#   4. teacher scores: validation (main ranker) + training fold k (fold-k ranker)  (CPU, folds in parallel)
-#   5. validation scoring vs V2, 200-candidate CPU latency, run record
-# Optional (WS6_ABLATIONS=1): full-data ablations of design doc 8.5 on seed 2025's groups.
+#   2. main ranker, early stopping on the fixed validation pool
+#   3. five cross-fitted rankers, fold k left out, the main run's best epoch count
+#   4. teacher scores: validation (main ranker) + training fold k (fold-k ranker), $WS6_TEACHER_JOBS folds at once
+#   5. validation scoring vs V2, 200-candidate single-thread CPU latency, run record
+# Optional (WS6_ABLATIONS=1): ablations of design doc 8.5 on the first seed's groups.
 #
-# Idempotent and restartable: finished steps are skipped, training resumes from last.pt.
-# At the end everything (without groups/ and last.pt) is packed into one tar, its sha256 printed, and the
-# instance shuts down 20 minutes later.
+# Idempotent and restartable: finished steps are skipped, training resumes from last.pt. Everything a seed
+# writes is named after the seed (groups ws6-groups-pool_v2_s{seed}, runs ws6-final-s{seed}[-xfit-fold{k}]),
+# so one container per seed never collides. At the end the runs (without groups/ and last.pt), run records
+# and logs are packed into one tar, its sha256 printed (and both copied to $WS6_RESULTS_DIR when set);
+# on EC2 the instance then shuts down after 20 minutes (WS6_NO_SHUTDOWN=1 skips that).
 #
-# Usage, from the repository root on the instance (branch v3):
-#   export MMRR_SHARED_ROOT=/data/v3     # copy of the shared bundle incl. artifacts/ws3, ws4, ws5
-#   bash scripts/v3/run_ws6.sh
-# Environment:
-#   WS6_SEEDS="2025 2026 2027"   WS6_POOL_PREFIX=pool_v2_s   WS6_USER_MODEL_PREFIX=user_model_ws3_v2_s
-#   WS6_PRERANK_PREFIX=          (e.g. prerank_v2_s: report the prerank top-200 view; empty: seq top-200 view)
-#   WS6_WORKERS=$(nproc)  WS6_EPOCHS=3  WS6_DEVICE=cuda  WS6_ABLATIONS=0  WS6_NO_SHUTDOWN=0
-# Inputs: data/microlens, seed_outputs (V2 frozen val ranks), seed_outputs/emb/clip-vit-b32,
-#   artifacts/ws3/aligned_v1 (+ semantic ids), artifacts/ws4/${WS6_USER_MODEL_PREFIX}{seed} (full + fold0..4),
-#   artifacts/ws5/${WS6_POOL_PREFIX}{seed} (train/fold{k}.npz, val/candidates.jsonl).
-# Output: $MMRR_OUTPUT_ROOT/ws6_results.tar -> copy to /mnt/project-files/v3/aws_results/ws6/.
+# Usage, from the repository root (branch v3):
+#   export MMRR_SHARED_ROOT=/mnt/project-files/v3        # or a copy of the shared bundle
+#   WS6_DEVICE=cpu WS6_NO_SHUTDOWN=1 WS6_SEEDS=2026 \
+#     WS6_RESULTS_DIR=/mnt/project-files/v3/aws_results/ws6/s2026 bash scripts/v3/run_ws6.sh
+# Environment (defaults in brackets):
+#   WS6_SEEDS ["2025 2026 2027"]  WS6_DEVICE [cuda]  WS6_NO_SHUTDOWN [0]  WS6_RESULTS_DIR [unset]
+#   WS6_POOL_PREFIX [pool_v2_s]  WS6_USER_MODEL_PREFIX [user_model_ws3_v2_s]
+#   WS6_PRERANK_PREFIX [unset; e.g. prerank_v2_s when a prerank of that pool exists -> prerank top-200 view,
+#                       else the seq top-200 view]
+#   WS6_WORKERS [2] (group building, ~3 GB each)  WS6_TEACHER_JOBS [2] (~3 GB each)  WS6_EPOCHS [3]
+#   WS6_ABLATIONS [0]  WS6_ABLATION_FRACTION [1.0; 0.2 on CPU]
+# Inputs under $MMRR_SHARED_ROOT: data/microlens, SHA256SUMS, seed_outputs (V2 frozen validation ranks,
+#   emb/clip-vit-b32), artifacts/ws3/aligned_v1 (vectors + semantic ids, full and fold0..4),
+#   artifacts/ws4/${WS6_USER_MODEL_PREFIX}{seed} (full + fold0..4), artifacts/ws5/${WS6_POOL_PREFIX}{seed}
+#   (train/fold{k}.npz, val/candidates.jsonl).
+# Output: $MMRR_OUTPUT_ROOT/ws6_results_s{seeds}.tar (+ .sha256). WS6 publishes ranker_v2_s{seed} from it.
+# Time on 4 CPU cores, per seed: groups ~15 min, main ranker ~35 min, fold rankers ~75 min, teacher ~40 min,
+# scoring ~10 min (about 3 h); on a GPU the training steps take minutes.
 set -euo pipefail
 : "${MMRR_SHARED_ROOT:?set MMRR_SHARED_ROOT to the copy of the shared bundle}"
 SEEDS="${WS6_SEEDS:-2025 2026 2027}"
 POOL_PREFIX="${WS6_POOL_PREFIX:-pool_v2_s}"
 UM_PREFIX="${WS6_USER_MODEL_PREFIX:-user_model_ws3_v2_s}"
 PRERANK_PREFIX="${WS6_PRERANK_PREFIX:-}"
-WORKERS="${WS6_WORKERS:-$(nproc)}"
+WORKERS="${WS6_WORKERS:-2}"
+TEACHER_JOBS="${WS6_TEACHER_JOBS:-2}"
+ABLATION_FRACTION="${WS6_ABLATION_FRACTION:-1.0}"
 EPOCHS="${WS6_EPOCHS:-3}"
 DEVICE="${WS6_DEVICE:-cuda}"
 ABLATIONS="${WS6_ABLATIONS:-0}"
@@ -96,7 +107,7 @@ for seed in $SEEDS; do
     fi
   done
 
-  # 4. teacher scores (CPU; training folds in parallel, at most $WORKERS at once)
+  # 4. teacher scores (CPU; training folds in parallel, at most $TEACHER_JOBS at once)
   T="$RANKER/$MAIN/teacher"
   [ -f "$T/val/scores.npz" ] || python scripts/pipeline.py v3-ranker-teacher --run "$MAIN" --groups "$G" --folds '' \
     2>&1 | tee -a "$LOG_DIR/$MAIN-teacher.log"
@@ -106,7 +117,7 @@ for seed in $SEEDS; do
     python scripts/pipeline.py v3-ranker-teacher --run "$MAIN" --fold-runs "$MAIN-xfit" --folds "$k" --threads 1 \
       >> "$LOG_DIR/$MAIN-teacher.log" 2>&1 &
     running=$((running + 1))
-    if [ "$running" -ge "$WORKERS" ]; then wait -n; running=$((running - 1)); fi
+    if [ "$running" -ge "$TEACHER_JOBS" ]; then wait -n; running=$((running - 1)); fi
   done
   wait
   for k in 0 1 2 3 4; do [ -f "$T/train/fold${k}_scores.npz" ] || { echo "teacher fold $k failed"; exit 1; }; done
@@ -119,13 +130,13 @@ for seed in $SEEDS; do
   fi
 done
 
-# Optional full-data ablations (design doc 8.5), seed 2025's groups
+# Optional ablations (design doc 8.5) on the first seed's groups; WS6_ABLATION_FRACTION of the training groups
 if [ "$ABLATIONS" = "1" ]; then
-  seed=2025
+  seed=$(echo "$SEEDS" | awk '{print $1}')
   POOL="${POOL_PREFIX}${seed}"; UM="${UM_PREFIX}${seed}"; G="ws6-groups-${POOL}"
   BASE=(--set 'pool="ws5"' --set "pool_artifact=\"$POOL\"" --set 'coarse="seq"'
         --set 'user_model="ws4"' --set "user_model_artifact=\"$UM\"" --set "seed=$seed" --set training.threads=4
-        --set "training.epochs=$EPOCHS" --set training.patience=1)
+        --set "training.epochs=$EPOCHS" --set training.patience=1 --set "training.data_fraction=$ABLATION_FRACTION")
   run_variant() {  # name, extra overrides...
     local name="$1"; shift
     [ -f "$RANKER/$name/metrics.json" ] && { echo "skip $name"; return; }
@@ -135,29 +146,41 @@ if [ "$ABLATIONS" = "1" ]; then
       2>&1 | tee -a "$LOG_DIR/$name.log"
   }
   U=(--set 'model.item_id="user_model"')
-  run_variant ws6-abl-concat-s2025   "${U[@]}" --set 'model.arch="concat"'
-  run_variant ws6-abl-noid-s2025     --set 'model.item_id="none"'
-  run_variant ws6-abl-randid-s2025   --set 'model.item_id="random"'
-  run_variant ws6-abl-alpha0-s2025   "${U[@]}" --set hardness_alpha=0.0
-  run_variant ws6-abl-alpha2-s2025   "${U[@]}" --set hardness_alpha=2.0
-  run_variant ws6-abl-noroute-s2025  "${U[@]}" --set 'model.drop_groups=["route"]'
-  run_variant ws6-abl-nopop-s2025    "${U[@]}" --set 'model.drop_groups=["pop"]'
-  run_variant ws6-abl-h5-s2025       "${U[@]}" --set model.history_cap=5
-  run_variant ws6-abl-h20-s2025      "${U[@]}" --set model.history_cap=20
-  run_variant ws6-abl-last-s2025     "${U[@]}" --set 'training.data="last_prefix"'
-  run_variant ws6-abl-last18k-s2025  "${U[@]}" --set 'training.data="last_prefix_18k"'
-  run_variant ws6-abl-lr25-s2025     "${U[@]}" --set training.lr=0.00025
+  run_variant "ws6-abl-base-s$seed"   "${U[@]}"   # same settings as the final run, at this data fraction
+  run_variant ws6-abl-concat-s$seed   "${U[@]}" --set 'model.arch="concat"'
+  run_variant ws6-abl-noid-s$seed     --set 'model.item_id="none"'
+  run_variant ws6-abl-randid-s$seed   --set 'model.item_id="random"'
+  run_variant ws6-abl-alpha0-s$seed   "${U[@]}" --set hardness_alpha=0.0
+  run_variant ws6-abl-alpha2-s$seed   "${U[@]}" --set hardness_alpha=2.0
+  run_variant ws6-abl-noroute-s$seed  "${U[@]}" --set 'model.drop_groups=["route"]'
+  run_variant ws6-abl-nopop-s$seed    "${U[@]}" --set 'model.drop_groups=["pop"]'
+  run_variant ws6-abl-h5-s$seed       "${U[@]}" --set model.history_cap=5
+  run_variant ws6-abl-h20-s$seed      "${U[@]}" --set model.history_cap=20
+  run_variant ws6-abl-last-s$seed     "${U[@]}" --set 'training.data="last_prefix"' --set training.data_fraction=1.0
+  run_variant ws6-abl-last18k-s$seed  "${U[@]}" --set 'training.data="last_prefix_18k"' --set training.data_fraction=1.0
+  run_variant ws6-abl-lr25-s$seed     "${U[@]}" --set training.lr=0.00025
 fi
 
 # Pack (no groups, no resume checkpoints), print the checksum, stop the instance
-OUT="$MMRR_OUTPUT_ROOT/ws6_results.tar"
+TAG="s$(echo $SEEDS | tr ' ' '_')"
+OUT="$MMRR_OUTPUT_ROOT/ws6_results_${TAG}.tar"
+rm -f "$OUT"
 cd "$RANKER"
-tar --exclude='groups' --exclude='last.pt' -cf "$OUT" ws6-final-* $(ls -d ws6-abl-* 2>/dev/null || true)
+tar --exclude='groups' --exclude='last.pt' -cf "$OUT" $(for seed in $SEEDS; do ls -d ws6-final-s$seed ws6-final-s$seed-xfit-fold* ws6-abl-*-s$seed 2>/dev/null; done)
 cd - > /dev/null
-tar -rf "$OUT" reports/v3/runs/ws6-final-*.json
-cp -r "$LOG_DIR" "$MMRR_OUTPUT_ROOT/ws6_logs" && tar -rf "$OUT" -C "$MMRR_OUTPUT_ROOT" ws6_logs
-sha256sum "$OUT"
-echo "Copy $OUT to /mnt/project-files/v3/aws_results/ws6/ (WS6 publishes ranker_v2_s{seed} from it)."
+for seed in $SEEDS; do
+  record="reports/v3/runs/ws6-final-s$seed.json"
+  if [ -f "$record" ]; then tar -rf "$OUT" "$record"; else echo "warning: no $record"; fi
+done
+rm -rf "$MMRR_OUTPUT_ROOT/ws6_logs" && cp -r "$LOG_DIR" "$MMRR_OUTPUT_ROOT/ws6_logs" && tar -rf "$OUT" -C "$MMRR_OUTPUT_ROOT" ws6_logs
+(cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")" | tee "$(basename "$OUT").sha256")
+if [ -n "${WS6_RESULTS_DIR:-}" ]; then
+  mkdir -p "$WS6_RESULTS_DIR" && cp "$OUT" "$OUT.sha256" "$WS6_RESULTS_DIR/"
+  (cd "$WS6_RESULTS_DIR" && sha256sum -c "$(basename "$OUT").sha256")
+  echo "Copied to $WS6_RESULTS_DIR"
+else
+  echo "Copy $OUT and $OUT.sha256 to /mnt/project-files/v3/aws_results/ws6/ (WS6 publishes ranker_v2_s{seed} from it)."
+fi
 if [ "${WS6_NO_SHUTDOWN:-0}" != "1" ]; then
   echo "Shutting down in 20 minutes."
   sudo shutdown -h +20
