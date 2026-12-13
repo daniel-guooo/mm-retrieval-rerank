@@ -145,7 +145,11 @@ torch 和 numpy BLAS 都限 1 线程。P50 9.5 ms、P95 11.7 ms；WS4 编码（�
 ## 给 WS5 的教师分数
 
 - `ranker_v1/teacher/val/scores.npz`：验证集 650 个候选的 ranker 分数，行列与 pool_v1 `val/candidates.jsonl` 对齐。
-- 训练池：5 个交叉拟合 ranker（训练时去掉第 k 折用户，ID 表从第 k 折用户模型初始化）给第 k 折训练池打分，与 pool_v1 `train/fold{k}.npz` 的行和候选列对齐，`v3-ranker-teacher` 生成，发布为 `ranker_v1_teacher`（进行中）。
+- ranker_v1 的训练池教师跑完 3 折后停掉（WS5 确认 v1 池不需要训练池教师）。
+- `ranker_v2_s{seed}/teacher/`：`val/scores.npz` 加 `train/fold{k}_scores.npz`。训练池分数来自 5 个交叉拟合 ranker（训练时去掉第 k 折用户，
+  ID 表从第 k 折用户模型初始化，训练轮数取主模型的最佳轮数），给第 k 折训练池打分，行（query_id 顺序已核对）和候选列与
+  `pool_v2_s{seed}/train/fold{k}.npz` 对齐，`teacher.json` 里 `cross_fitted: true`。s2025：5 折验证 NDCG@10 0.0771–0.0779，
+  被留出折上的条件 HR@10 23.8%（650 候选全排）。由 `v3-ranker-teacher` 生成。
 
 ## 过程中发现并修复的问题
 
