@@ -318,7 +318,7 @@ def test_commands_are_discovered():
     from mmrr.v3.cli import discover
 
     found = discover()
-    assert "v3-retrieve" in found and "v3-prerank" in found
+    assert {"v3-retrieve", "v3-prerank", "v3-retrieval-tune", "v3-retrieval-e2e"} <= set(found)
 
 
 def test_serving_adapters_share_one_batch(monkeypatch):
