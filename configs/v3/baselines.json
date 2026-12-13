@@ -1,0 +1,372 @@
+{
+  "_owner": "WS2",
+  "_note": "models = the configuration each baseline runs with (final, chosen by tuning); grids.<model>.base + points[i] = tuning point i (validation only, history 50, seed 2025, at most 12 points). See reports/v3/ws2-baselines.md.",
+  "catalog": "emb/clip-vit-b32/microlens/item_ids.npy",
+  "models": {
+    "pop": {},
+    "itemknn": {
+      "alpha": 0.5,
+      "shrink": 50.0,
+      "neighbors": 0,
+      "window": 0,
+      "forward": 1.0,
+      "decay": 0.8,
+      "pop_weight": 0.0
+    },
+    "gru4rec": {
+      "encoder": "gru4rec",
+      "loss": "ce",
+      "dim": 64,
+      "layers": 1,
+      "heads": 1,
+      "ffn": 1,
+      "dropout": 0.5,
+      "lr": 0.003,
+      "weight_decay": 0.0,
+      "batch_size": 128,
+      "max_epochs": 50,
+      "patience": 4,
+      "warmup_epochs": 0.5,
+      "negatives": 0,
+      "mask_prob": 0.0,
+      "last_mask_prob": 0.0,
+      "mask_seen": true
+    },
+    "sasrec_ce": {
+      "encoder": "sasrec",
+      "loss": "ce",
+      "dim": 64,
+      "layers": 2,
+      "heads": 2,
+      "ffn": 4,
+      "dropout": 0.3,
+      "lr": 0.003,
+      "weight_decay": 0.01,
+      "batch_size": 128,
+      "max_epochs": 50,
+      "patience": 4,
+      "warmup_epochs": 0.5,
+      "negatives": 0,
+      "mask_prob": 0.0,
+      "last_mask_prob": 0.0,
+      "mask_seen": true
+    },
+    "sasrec_bce": {
+      "encoder": "sasrec",
+      "loss": "bce",
+      "dim": 64,
+      "layers": 2,
+      "heads": 2,
+      "ffn": 4,
+      "dropout": 0.3,
+      "lr": 0.003,
+      "weight_decay": 0.01,
+      "batch_size": 128,
+      "max_epochs": 50,
+      "patience": 4,
+      "warmup_epochs": 0.5,
+      "negatives": 8,
+      "mask_prob": 0.0,
+      "last_mask_prob": 0.0,
+      "mask_seen": false
+    },
+    "bert4rec": {
+      "encoder": "bert4rec",
+      "loss": "cloze",
+      "dim": 64,
+      "layers": 2,
+      "heads": 2,
+      "ffn": 4,
+      "dropout": 0.2,
+      "lr": 0.003,
+      "weight_decay": 0.01,
+      "batch_size": 128,
+      "max_epochs": 50,
+      "patience": 4,
+      "warmup_epochs": 0.5,
+      "negatives": 0,
+      "mask_prob": 0.5,
+      "last_mask_prob": 0.2,
+      "mask_seen": true
+    },
+    "hstu": {
+      "encoder": "hstu",
+      "loss": "ce",
+      "dim": 64,
+      "layers": 2,
+      "heads": 2,
+      "ffn": 1,
+      "dropout": 0.5,
+      "lr": 0.003,
+      "weight_decay": 0.01,
+      "batch_size": 128,
+      "max_epochs": 50,
+      "patience": 4,
+      "warmup_epochs": 0.5,
+      "negatives": 0,
+      "mask_prob": 0.0,
+      "last_mask_prob": 0.0,
+      "mask_seen": true
+    },
+    "v2_sasrec_bce": {
+      "epochs": 3,
+      "batch_size": 256
+    }
+  },
+  "grids": {
+    "itemknn": {
+      "base": {
+        "alpha": 0.5,
+        "shrink": 10.0,
+        "neighbors": 0,
+        "window": 0,
+        "forward": 0.0,
+        "decay": 1.0,
+        "pop_weight": 0.0
+      },
+      "points": [
+        {},
+        {
+          "shrink": 0.0
+        },
+        {
+          "shrink": 50.0
+        },
+        {
+          "window": 3
+        },
+        {
+          "window": 3,
+          "forward": 1.0
+        },
+        {
+          "decay": 0.8
+        },
+        {
+          "window": 3,
+          "forward": 1.0,
+          "decay": 0.8
+        },
+        {
+          "alpha": 0.7
+        },
+        {
+          "neighbors": 200
+        },
+        {
+          "pop_weight": 0.01
+        },
+        {
+          "shrink": 50.0,
+          "decay": 0.8
+        },
+        {
+          "shrink": 50.0,
+          "decay": 0.8,
+          "forward": 1.0
+        }
+      ]
+    },
+    "gru4rec": {
+      "base": {
+        "encoder": "gru4rec",
+        "loss": "ce",
+        "dim": 64,
+        "layers": 1,
+        "heads": 1,
+        "ffn": 1,
+        "dropout": 0.2,
+        "lr": 0.003,
+        "weight_decay": 0.0,
+        "batch_size": 128,
+        "max_epochs": 50,
+        "patience": 4,
+        "warmup_epochs": 0.5,
+        "negatives": 0,
+        "mask_prob": 0.0,
+        "last_mask_prob": 0.0,
+        "mask_seen": true
+      },
+      "points": [
+        {},
+        {
+          "dropout": 0.3
+        },
+        {
+          "dropout": 0.5
+        },
+        {
+          "dim": 128
+        },
+        {
+          "layers": 2
+        }
+      ]
+    },
+    "sasrec_ce": {
+      "base": {
+        "encoder": "sasrec",
+        "loss": "ce",
+        "dim": 64,
+        "layers": 2,
+        "heads": 2,
+        "ffn": 4,
+        "dropout": 0.2,
+        "lr": 0.003,
+        "weight_decay": 0.01,
+        "batch_size": 128,
+        "max_epochs": 50,
+        "patience": 4,
+        "warmup_epochs": 0.5,
+        "negatives": 0,
+        "mask_prob": 0.0,
+        "last_mask_prob": 0.0,
+        "mask_seen": true
+      },
+      "points": [
+        {},
+        {
+          "dropout": 0.3
+        },
+        {
+          "dropout": 0.5
+        },
+        {
+          "dim": 128,
+          "heads": 4
+        },
+        {
+          "dim": 128,
+          "heads": 4,
+          "dropout": 0.3
+        },
+        {
+          "layers": 1
+        },
+        {
+          "dropout": 0.3,
+          "mask_seen": false
+        }
+      ]
+    },
+    "sasrec_bce": {
+      "base": {
+        "encoder": "sasrec",
+        "loss": "bce",
+        "dim": 64,
+        "layers": 2,
+        "heads": 2,
+        "ffn": 4,
+        "dropout": 0.2,
+        "lr": 0.003,
+        "weight_decay": 0.01,
+        "batch_size": 128,
+        "max_epochs": 50,
+        "patience": 4,
+        "warmup_epochs": 0.5,
+        "negatives": 8,
+        "mask_prob": 0.0,
+        "last_mask_prob": 0.0,
+        "mask_seen": false
+      },
+      "points": [
+        {},
+        {
+          "dropout": 0.3
+        },
+        {
+          "dropout": 0.5
+        },
+        {
+          "dim": 128,
+          "heads": 4
+        },
+        {
+          "dim": 128,
+          "heads": 4,
+          "dropout": 0.3
+        },
+        {
+          "layers": 1
+        }
+      ]
+    },
+    "bert4rec": {
+      "base": {
+        "encoder": "bert4rec",
+        "loss": "cloze",
+        "dim": 64,
+        "layers": 2,
+        "heads": 2,
+        "ffn": 4,
+        "dropout": 0.2,
+        "lr": 0.003,
+        "weight_decay": 0.01,
+        "batch_size": 128,
+        "max_epochs": 50,
+        "patience": 4,
+        "warmup_epochs": 0.5,
+        "negatives": 0,
+        "mask_prob": 0.3,
+        "last_mask_prob": 0.2,
+        "mask_seen": true
+      },
+      "points": [
+        {},
+        {
+          "mask_prob": 0.2
+        },
+        {
+          "mask_prob": 0.5
+        },
+        {
+          "dropout": 0.5
+        },
+        {
+          "dim": 128,
+          "heads": 4
+        },
+        {
+          "dropout": 0.3
+        }
+      ]
+    },
+    "hstu": {
+      "base": {
+        "encoder": "hstu",
+        "loss": "ce",
+        "dim": 64,
+        "layers": 2,
+        "heads": 2,
+        "ffn": 1,
+        "dropout": 0.2,
+        "lr": 0.003,
+        "weight_decay": 0.01,
+        "batch_size": 128,
+        "max_epochs": 50,
+        "patience": 4,
+        "warmup_epochs": 0.5,
+        "negatives": 0,
+        "mask_prob": 0.0,
+        "last_mask_prob": 0.0,
+        "mask_seen": true
+      },
+      "points": [
+        {},
+        {
+          "dropout": 0.3
+        },
+        {
+          "dropout": 0.5
+        },
+        {
+          "dim": 128,
+          "heads": 4
+        },
+        {
+          "layers": 4
+        }
+      ]
+    }
+  }
+}

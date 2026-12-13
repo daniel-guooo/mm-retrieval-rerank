@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "git_commit": "8180bc16250ff63391aecbe1f1cd4208567dd7a6",
+  "created_at": "2026-12-13T06:29:02+00:00",
+  "run_id": "ws2-pop-h50-s2025",
+  "workstream": "WS2",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 50,
+  "seed": 2025,
+  "metrics": {
+    "HR@1": 0.0002,
+    "HR@3": 0.0012,
+    "HR@10": 0.0048,
+    "HR@20": 0.008,
+    "HR@50": 0.0152,
+    "NDCG@3": 0.000752371901428583,
+    "NDCG@10": 0.0020536739741037063,
+    "MRR": 0.0027578351988549053,
+    "Recall@100": 0.0376,
+    "Recall@200": 0.068,
+    "Recall@400": 0.1178,
+    "noexcl_HR@10": 0.0034,
+    "noexcl_NDCG@10": 0.0014376976662693408,
+    "noexcl_Recall@400": 0.1178
+  },
+  "config_sha256": "63f6ef647c2bbff2954dfc368d201a1c549e1bec8541fdfcc11caec288a48149",
+  "artifact_dir": "eval/ws2-pop-h50-s2025",
+  "model": "pop",
+  "config": {
+    "model": "pop",
+    "history_len": 50,
+    "seed": 2025,
+    "params": {},
+    "catalog": "emb/clip-vit-b32/microlens/item_ids.npy",
+    "catalog_sha256": "e27dd44104a7a8d6bc5c9ec3675df0c79ce2a3cd1c5112f19c76d396e0078847"
+  },
+  "rank_rule": "full catalog, history items excluded, rank = 1 + higher + floor(ties / 2); Recall@K from the same rank",
+  "deterministic": true,
+  "queries_sha256": "8183d8f3929f8292653fb241d2c2105001b936b9e91b7bd5e38a5f1af334bea9",
+  "seconds": 2.3
+}
