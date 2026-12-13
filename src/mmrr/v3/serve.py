@@ -27,7 +27,8 @@ Components are plugged in by configuration (``configs/v3/serve.json``): a WS4 us
 for WS5/WS6 a ``factory`` ("module:function") called as ``factory(spec, context)``. Route factories return
 ``{name: Route}`` (``Route.retrieve(state, k) -> [[(item, score), ...]]``), scorer factories return a
 ``Scorer`` (``score(state, pools) -> [np.ndarray]``), an optional merge factory returns
-``merge(outputs, quotas, budget) -> [pool]`` (design 4.3). Until those exist the matching stage takes its
+``merge(outputs, quotas, budget) -> [pool]`` with ``outputs = {route: [per-request list]}`` (design 4.3;
+``recommend`` passes one request). Until those exist the matching stage takes its
 fallback, so switching to the V3 modules only changes the config.
 """
 from __future__ import annotations
@@ -99,6 +100,17 @@ def resolve(spec: str | None) -> Path | None:
     if Path(spec).is_absolute():
         raise ValueError(f"absolute paths are not allowed in configs: {spec}")
     return paths.REPO_ROOT / spec
+
+
+def model_version(model, spec: dict) -> str:
+    """Readable version: artifact name, fold and the first 12 hex of model.pt's sha256."""
+    meta = getattr(model, "meta", None) or {}
+    digest = meta.get("model_sha256") or (meta.get("sha256") or {}).get("model.pt") or ""
+    name = str(spec.get("path") or spec.get("factory") or "user_model").split(":", 1)[-1].rstrip("/")
+    name = name.rsplit("/", 1)[-1]
+    fold = spec.get("fold")
+    name += "/full" if fold is None else f"/fold{fold}"
+    return f"{name}@{digest[:12]}" if digest else name
 
 
 def load_factory(target: str) -> Callable:
@@ -242,7 +254,7 @@ class Recommender:
 
                     user_model = UserModel.load(resolve(spec["path"]), spec.get("fold"))
                 ctx.user_model = user_model
-                versions["user_model"] = str(getattr(user_model, "meta", {}).get("model_sha256", spec.get("path")))[:16]
+                versions["user_model"] = model_version(user_model, spec)
             except Exception as exc:  # noqa: BLE001
                 LOG.warning("user model unavailable: %s", exc)
         routes = quotas = merge = None
@@ -253,7 +265,7 @@ class Recommender:
                 routes = load_factory(spec["factory"])(spec, ctx)
                 rcfg = load_config(resolve(spec["config"])) if spec.get("config") else {}
                 quotas = dict(spec.get("quotas") or rcfg.get("quotas") or {})
-                budget = int(spec.get("budget") or sum(quotas.values()))
+                budget = int(spec.get("budget") or rcfg.get("budget") or sum(quotas.values()))
                 merge = load_factory(spec["merge"])(spec, ctx) if spec.get("merge") else None
                 versions["retrieval"] = f"v3-routes:{config_hash({'spec': spec, 'quotas': quotas})[:12]}"
             except Exception as exc:  # noqa: BLE001
@@ -402,8 +414,8 @@ class Recommender:
                     except Exception:  # noqa: BLE001 - keep the first answer
                         pass
         try:
-            if c.merge is not None:
-                return c.merge(outputs, quotas, c.budget)[0]
+            if c.merge is not None:   # design 4.3: route -> per-request lists, one pool per request
+                return c.merge({name: [out] for name, out in outputs.items()}, quotas, c.budget)[0]
             return quota_merge(outputs, quotas, c.budget, exclude=known)
         except Exception as exc:  # noqa: BLE001
             LOG.warning("merge failed: %s", exc)
