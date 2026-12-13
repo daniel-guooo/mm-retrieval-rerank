@@ -1,4 +1,5 @@
 run_id,workstream,split,protocol,history_len,seed,Recall@400,HR@10,NDCG@10,MRR,coverage@10,ILD@10,lowfreq_HR@10,p95_ms,config_sha256,artifact_dir
+ws7-slate-serve-s2025,WS7,val,A,50,2025,,0.12920,0.07246,0.06293,0.34459,0.17073,0.04873,31.07,7f81c81e5a3cf6f2331b41bf648586c136f4f753cdb14999bf58395c4c5adaff,artifacts/ws7/slate_v2
 ws4-um-idclip-v1-s2025,WS4,val,A,50,2025,0.52880,0.12140,0.06737,0.05902,0.26915,,0.01932,1.76,93b63f57cbb7fdb1509c20c5bf13ceb8cae50592870d9a30cea2d69fbc833017,artifacts/ws4/user_model_idclip_v1_s2025
 v2-frozen-val,V2,val,A,5,2025,0.29300,0.11400,0.06608,,,,,,v2-frozen,seed_outputs/v2_reference/val_frozen_v2
 ws7-slate-v2standin-s2025,WS7,val,A,5,2025,0.29300,0.11200,0.06513,0.05630,0.46946,0.18279,0.05205,19.66,8331782b421886b62b892d7db6797588906faa69bdc7f627f0bb6de91e31a6b5,artifacts/ws7/slate_v1
@@ -6,3 +7,6 @@ ws3-knn-aligned_v1-max_last-h50-s2025,WS3,val,A,50,2025,0.35620,0.05660,0.02871,
 ws3-knn-aligned_v1-max_last-h5-s2025,WS3,val,A,5,2025,0.35400,0.05480,0.02767,0.02573,,,0.03987,,8e09873f72868a74abc5e934f286df0e38f0de07ef80841b9de7330a653047e0,artifacts/ws3/vectors_aligned
 ws3-knn-fusion_clip-max_last-h50-s2025,WS3,val,A,50,2025,0.18040,0.03040,0.01606,0.01468,,,0.03544,,8e09873f72868a74abc5e934f286df0e38f0de07ef80841b9de7330a653047e0,artifacts/ws3/vectors_clip/fusion_clip
 ws3-knn-fusion_clip-max_last-h5-s2025,WS3,val,A,5,2025,0.18040,0.03020,0.01608,0.01478,,,0.03654,,8e09873f72868a74abc5e934f286df0e38f0de07ef80841b9de7330a653047e0,artifacts/ws3/vectors_clip/fusion_clip
+ws5-pool-v1,WS5,val,A,50,2025,0.51820,,,,,,,,9188fcf797c20dd33cf1de4fee3fe94c79e4954a1e7aa5db32bcab3610155a8e,v3/retrieval/ws5-pool-v1
+ws5-prerank-v1,WS5,val,A,50,2025,,,,,,,,0.75,999c349605188a7f402d952936934f4136c72d3f3120c01b2adab1ac54d3f0c2,v3/prerank/ws5-prerank-v1
+ws5-val-v1e,WS5,val,A,50,2025,0.53380,,,,,,,5.29,d2bd754c01307997d1ba3bad6e87128016d6aeb461b2ec5052d207562b48b015,v3/retrieval/ws5-val-v1e
