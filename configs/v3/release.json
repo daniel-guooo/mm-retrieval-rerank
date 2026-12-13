@@ -1,0 +1,36 @@
+{
+  "_owner": "WS9",
+  "_note": "Design doc 11.3-11.5, 13.12. The frozen serving chain is serve.json with user_model / prerank / ranker taken from `chain` at mainline_seed; seeds runs the same chain per seed on validation (v3-seed-eval). `controls` is the pre-declared list for the one test-set run (v3-test-once): it is written into frozen_v3.json before the test split is read and cannot change afterwards. kind: v2_reference = frozen V2 replay ranks; serve = recommend() + slate rules on that seed's chain (overrides patch serve.json, e.g. ranker null = WS7 fused fallback); user_model / baseline = full-catalog ranking of a single model (history excluded, ties by item id). The mainline's ranker order before the slate rules is reported from the same run as <name>_before_slate. eval_serve_overrides apply to accuracy runs only (seed-eval, test-once): the per-request deadline is lifted so that results do not depend on machine load (on a busy 4-core container 45 of 5,000 requests hit the 45 ms deadline and lost the ranker); latency and deadline behaviour are measured by v3-benchmark on the unmodified chain.",
+  "seeds": [2025, 2026, 2027],
+  "mainline_seed": 2025,
+  "chain": {
+    "user_model": "ws4/user_model_ws3_v2_s{seed}",
+    "prerank": "ws5/prerank_v2_s{seed}",
+    "ranker": "ws6/ranker_v2_s{seed}"
+  },
+  "serve": "configs/v3/serve.json",
+  "eval_serve_overrides": {"deadline_ms": 1000000.0},
+  "decision": {
+    "metric": "NDCG@10",
+    "metrics": ["HR@10", "NDCG@10", "HR@3", "MRR"],
+    "required_seeds": 2,
+    "hr10_gate": 0.124,
+    "p95_budget_ms": 50.0,
+    "samples": 2000,
+    "bootstrap_seed": 2025
+  },
+  "controls": [
+    {"name": "v2_frozen", "kind": "v2_reference", "note": "V2 frozen (e1 v2-hybrid-400 + e2 DIN), replayed ranks"},
+    {"name": "v3_mainline", "kind": "serve", "seed": 2025, "note": "frozen V3 chain, seed 2025 (headline)"},
+    {"name": "v3_s2026", "kind": "serve", "seed": 2026, "note": "same chain, seed 2026 artifacts"},
+    {"name": "v3_s2027", "kind": "serve", "seed": 2027, "note": "same chain, seed 2027 artifacts"},
+    {"name": "v3_keep200", "kind": "serve", "seed": 2025, "overrides": {"prerank_keep": 200},
+     "note": "mainline with 200 pre-ranked candidates instead of 100 (the setting before WS9)"},
+    {"name": "v3_no_ranker", "kind": "serve", "seed": 2025, "overrides": {"ranker": null},
+     "note": "ranker removed: WS7 fused fallback (user model + V2 DIN + pre-rank z-scores)"},
+    {"name": "ws4_user_model", "kind": "user_model", "path": "shared:artifacts/ws4/user_model_ws3_v2_s2025",
+     "note": "WS4 user model alone, full-catalog ranking"},
+    {"name": "ws2_sasrec_ce", "kind": "baseline", "path": "shared:artifacts/ws2/sasrec_ce_h50_s2025",
+     "note": "strongest standard baseline (SASRec, full softmax CE, history 50)"}
+  ]
+}

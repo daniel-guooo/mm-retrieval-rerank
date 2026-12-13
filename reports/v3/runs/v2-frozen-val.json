@@ -1,0 +1,22 @@
+{
+  "run_id": "v2-frozen-val",
+  "workstream": "V2",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 5,
+  "seed": 2025,
+  "metrics": {
+    "Recall@400": 0.293,
+    "HR@10": 0.114,
+    "NDCG@10": 0.06607917096244856,
+    "HR@3": 0.0606,
+    "NDCG@3": 0.04738292151500044,
+    "p95_ms": null
+  },
+  "config_sha256": "v2-frozen",
+  "artifact_dir": "seed_outputs/v2_reference/val_frozen_v2",
+  "note": "Frozen V2 (three-route Top-400 + DIN, outputs/v2/e1-2025 v2-hybrid-400 + e2-2025 din-tower). V2 commit e4d31f6.",
+  "schema_version": 1,
+  "git_commit": "e4d31f6a006ec0970c83c486f3861ee2bbc40706",
+  "created_at": "2026-12-12T00:53:00+00:00"
+}

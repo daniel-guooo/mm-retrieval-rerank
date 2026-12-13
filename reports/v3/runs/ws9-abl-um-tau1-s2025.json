@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "git_commit": "3328585c91390285cde0dfe995dd646382953fdd",
+  "created_at": "2026-12-13T12:30:25+00:00",
+  "run_id": "ws9-abl-um-tau1-s2025",
+  "workstream": "WS4",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 50,
+  "seed": 2025,
+  "metrics": {
+    "Recall@100": 0.327,
+    "Recall@200": 0.42,
+    "Recall@400": 0.524,
+    "HR@1": 0.029,
+    "HR@3": 0.0616,
+    "HR@10": 0.121,
+    "HR@20": 0.1644,
+    "HR@50": 0.2528,
+    "NDCG@3": 0.04744724795857191,
+    "NDCG@10": 0.06847281036779129,
+    "MRR": 0.06067057451816925,
+    "coverage@10": 0.3176899063475546,
+    "lowfreq_HR@10": 0.031818181818181815,
+    "lowfreq_Recall@400": 0.2840909090909091,
+    "p95_ms": 4.741618699563329
+  },
+  "config_sha256": "cf15b75297a14086196aa575ce11296fc44fd77568eb9a64ad48e987d0ef98b7",
+  "artifact_dir": "user_model/ws9-abl-um-tau1-s2025",
+  "item_encoding": [
+    "id",
+    "semantic_id",
+    "content"
+  ],
+  "loss": "full_softmax_ce",
+  "folds": [
+    "full"
+  ],
+  "paired_vs_v2": {
+    "HR@10": {
+      "metric": "HR@10",
+      "n": 5000,
+      "baseline": 0.114,
+      "variant": 0.121,
+      "diff": 0.007,
+      "ci_low": -0.0012,
+      "ci_high": 0.0148,
+      "significant": false
+    },
+    "NDCG@10": {
+      "metric": "NDCG@10",
+      "n": 5000,
+      "baseline": 0.06607917096244857,
+      "variant": 0.06847281036779129,
+      "diff": 0.0023936394053427185,
+      "ci_low": -0.0023222987053265823,
+      "ci_high": 0.0071679828268963386,
+      "significant": false
+    }
+  },
+  "note": "WS9 ablation: ID frequency threshold tau=1 (design 11.5), seed 2025, full model only; otherwise user_model_ws3_v2 config"
+}

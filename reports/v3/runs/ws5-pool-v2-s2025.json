@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "git_commit": "964819c57820d5d9f269361fd02f87f2d876e892",
+  "created_at": "2026-12-13T09:20:00+00:00",
+  "run_id": "ws5-pool-v2-s2025",
+  "workstream": "WS5",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 50,
+  "seed": 2025,
+  "metrics": {
+    "pool_recall": 0.6038,
+    "pool_size": 650.0,
+    "seq_Recall@650": 0.6016,
+    "Recall@100": 0.321,
+    "Recall@400": 0.5282,
+    "lowfreq_pool_recall": 0.3875,
+    "p95_ms": null
+  },
+  "config_sha256": "d2bd754c01307997d1ba3bad6e87128016d6aeb461b2ec5052d207562b48b015",
+  "artifact_dir": "v3/retrieval/ws5-pool-v2-s2025",
+  "routes": {
+    "seq": {
+      "quota": 500,
+      "mean_len": 500.0,
+      "recall_at_quota": 0.5576,
+      "hits": 2788,
+      "exclusive_hits": 1954,
+      "mean_added_to_pool": 500.0,
+      "pool_recall_without": 0.1958,
+      "delta_without": -0.40800000000000003
+    },
+    "multi": {
+      "quota": 20,
+      "mean_len": 20.0,
+      "recall_at_quota": 0.1266,
+      "hits": 633,
+      "exclusive_hits": 2,
+      "mean_added_to_pool": 5.0432,
+      "overlap_with_seq": 0.7478400000000001,
+      "pool_recall_without": 0.6042,
+      "delta_without": 0.00039999999999995595
+    },
+    "cf": {
+      "quota": 25,
+      "mean_len": 24.9974,
+      "recall_at_quota": 0.1076,
+      "hits": 538,
+      "exclusive_hits": 24,
+      "mean_added_to_pool": 15.359,
+      "overlap_with_seq": 0.37908200000000003,
+      "pool_recall_without": 0.6034,
+      "delta_without": -0.00039999999999995595
+    },
+    "cluster": {
+      "quota": 50,
+      "mean_len": 47.5712,
+      "recall_at_quota": 0.0196,
+      "hits": 98,
+      "exclusive_hits": 78,
+      "mean_added_to_pool": 46.5368,
+      "overlap_with_seq": 0.0,
+      "pool_recall_without": 0.6004,
+      "delta_without": -0.0033999999999999586
+    },
+    "cold": {
+      "quota": 25,
+      "mean_len": 25.0,
+      "recall_at_quota": 0.0212,
+      "hits": 106,
+      "exclusive_hits": 16,
+      "mean_added_to_pool": 18.3706,
+      "overlap_with_seq": 0.17444,
+      "pool_recall_without": 0.606,
+      "delta_without": 0.0021999999999999797
+    },
+    "explore": {
+      "quota": 10,
+      "mean_len": 9.6824,
+      "recall_at_quota": 0.0066,
+      "hits": 33,
+      "exclusive_hits": 2,
+      "mean_added_to_pool": 3.792,
+      "overlap_with_seq": 0.2915401871637861,
+      "pool_recall_without": 0.6042,
+      "delta_without": 0.00039999999999995595
+    }
+  }
+}

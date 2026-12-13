@@ -1,0 +1,16 @@
+{
+  "_owner": "WS7",
+  "_note": "Design doc 9.1. Rules run in order (MMR -> dispersal -> explore); each can be switched off. mmr.lambda is chosen on validation by v3-slate --sweep (smallest lambda in lambda_grid whose NDCG@10 drop, with the other rules as configured, stays <= max_ndcg_drop). WS9 re-selected lambda = 0.6 with the same rule on the final seed-2025 chain (ranker_v2_s2025, prerank_v2_s2025, keep 100: drop 0.00092 at 0.6, 0.00167 at 0.5; run ws9-slate-sweep-k100-s2025). Dispersal is implemented but off: on the validation pool it costs 0.004-0.008 NDCG@10 (reports/v3/ws7-serving.md).",
+  "k": 10,
+  "window": 50,
+  "vectors": "aligned_v1",
+  "semantic_ids": "aligned_v1",
+  "mmr": {"enabled": true, "lambda": 0.6},
+  "dispersal": {"enabled": false, "adjacent_keys": ["semantic_id_level1", "primary_hashtag"],
+                "cluster_key": "semantic_id_level1", "max_per_cluster": 3, "cap_window": 10},
+  "explore": {"enabled": true, "position": 8, "routes": ["explore", "cold"], "fallback_max_train_freq": 10,
+              "percentile": 50.0, "min_ratio": 0.5},
+  "lambda_grid": [1.0, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.5, 0.4, 0.3],
+  "max_ndcg_drop": 0.001,
+  "lowfreq_max_train_freq": 10
+}

@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "git_commit": "2deec30fc773345d5ce7a6ba34af419164f11342",
+  "created_at": "2026-12-13T15:21:38+00:00",
+  "run_id": "ws9-test-v2-frozen",
+  "workstream": "WS9",
+  "split": "test",
+  "protocol": "A",
+  "history_len": 50,
+  "seed": 0,
+  "metrics": {
+    "HR@1": 0.0364,
+    "HR@3": 0.069,
+    "HR@10": 0.1164,
+    "HR@20": 0.1564,
+    "HR@50": 0.2162,
+    "NDCG@3": 0.055135293416429115,
+    "NDCG@10": 0.07198635601345135,
+    "MRR": 0.06389422860206145,
+    "p95_ms": null,
+    "Recall@400": null
+  },
+  "config_sha256": "2ea0c5227d06c7b64c32fd09fc41543557bca346ef8fe7d178ee461b4abc2cf1",
+  "artifact_dir": "v3/eval/test/v2_frozen",
+  "system": "v2_frozen",
+  "kind": "v2_reference",
+  "note": "V2 frozen (e1 v2-hybrid-400 + e2 DIN), replayed ranks",
+  "frozen": true,
+  "frozen_sha256": "df5de71f298cac5c1b3d2866f9986eb0a41f3b12c4484fb703c12bcfbdeef7ae"
+}

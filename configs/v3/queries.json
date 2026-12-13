@@ -1,0 +1,8 @@
+{
+  "_owner": "WS0",
+  "dataset": "microlens",
+  "history_len": 50,
+  "short_history_len": 5,
+  "folds": 5,
+  "seed": 2025
+}
