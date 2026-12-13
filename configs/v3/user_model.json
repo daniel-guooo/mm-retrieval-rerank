@@ -1,0 +1,11 @@
+{
+  "_owner": "WS4",
+  "_note": "Template from design doc section 6; WS4 owns the final values.",
+  "history_len": 50,
+  "loss": "full_softmax_ce",
+  "item_encoding": ["id", "semantic_id", "content"],
+  "content_vectors": "clip",
+  "interest_heads": 4,
+  "seeds": [2025, 2026, 2027],
+  "folds": 5
+}

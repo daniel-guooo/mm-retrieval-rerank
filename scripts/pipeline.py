@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 import csv
 import json
 import math
@@ -737,6 +738,9 @@ def parser():
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1].startswith("v3-"):
+        from mmrr.v3.cli import main as v3_main
+        sys.exit(v3_main(sys.argv[1:]))
     args = parser().parse_args()
     if hasattr(args, "output"):
         with output_lock(args.output):
