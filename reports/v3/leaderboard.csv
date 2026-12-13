@@ -1,2 +1,3 @@
 run_id,workstream,split,protocol,history_len,seed,Recall@400,HR@10,NDCG@10,MRR,coverage@10,ILD@10,lowfreq_HR@10,p95_ms,config_sha256,artifact_dir
 v2-frozen-val,V2,val,A,5,2025,0.29300,0.11400,0.06608,,,,,,v2-frozen,seed_outputs/v2_reference/val_frozen_v2
+ws7-slate-v2standin-s2025,WS7,val,A,5,2025,0.29300,0.11200,0.06513,0.05630,0.46946,0.18279,0.05205,19.66,8331782b421886b62b892d7db6797588906faa69bdc7f627f0bb6de91e31a6b5,artifacts/ws7/slate_v1
