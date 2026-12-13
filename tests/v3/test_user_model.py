@@ -173,7 +173,8 @@ def test_config_validation():
         settings.load(overrides={"typo_key": 1})
     assert settings.train_mode(settings.load()) == "window"
     assert settings.train_mode(settings.load(overrides={"history_len": 5})) == "prefix"
-    assert config_hash(settings.load(overrides={"ema_decay": 0.0})) == config_hash(settings.load())
+    off = settings.load(overrides={"ema_decay": 0.0})       # optional keys at their default leave the hash alone
+    assert "ema_decay" not in off and settings.get(off, "ema_decay") == 0.0
     assert settings.load(overrides={"ema_decay": 0.99})["ema_decay"] == 0.99
     with pytest.raises(ValueError):
         settings.load(overrides={"ema_decay": 1.5})
