@@ -252,3 +252,14 @@ def test_v2_test_reference_stays_locked():
 
     with pytest.raises(PermissionError):
         metrics.v2_reference_ranks("test")
+
+
+def test_bench_bundle_ships_only_served_files():
+    from mmrr.v3.commands.bench_bundle import skip
+
+    assert skip("artifacts/ws4/user_model_ws3_v2_s2025", "fold0/model.pt")
+    assert not skip("artifacts/ws4/user_model_ws3_v2_s2025", "full/model.pt")
+    assert skip("artifacts/ws5/prerank_v2_s2025", "train/fold0_scores.npz")
+    assert not skip("artifacts/ws5/prerank_v2_s2025", "model_full.pt")
+    assert not skip("artifacts/ws6/ranker_v2_s2025", "MANIFEST.json")     # verified as a whole when loaded
+    assert not skip("artifacts/ws3/vectors_aligned", "fold3/vectors.npy")
