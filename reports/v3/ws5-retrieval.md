@@ -1,12 +1,12 @@
 # WS5 召回与粗排：六路召回、配额合并、粗排
 
-协议 A，MicroLens 验证集 5,000 名用户，全库 19,220 个视频，主表的用户模型为 WS4 第一版 `artifacts/ws4/user_model_idclip_v1_s2025`（full + 5 个折模型）；WS4 定稿模型 `user_model_ws3_v2_s2025` 上的复跑见「定稿用户模型上的复跑」，结论相同。数字来自 `v3-retrieve`、`v3-prerank`、`v3-retrieval-tune` 的输出（`$MMRR_OUTPUT_ROOT/v3/{retrieval,prerank}/<run_id>/`），运行手册见 `docs/v3_retrieval.md`，运行记录在 `reports/v3/runs/ws5-*.json`。全程在云端 4 核 CPU 容器上完成，未使用 GPU。
+协议 A，MicroLens 验证集 5,000 名用户，全库 19,220 个视频，主表的用户模型为 WS4 第一版 `artifacts/ws4/user_model_idclip_v1_s2025`（full + 5 个折模型）；WS4 定稿模型 `user_model_ws3_v2_s{2025,2026,2027}` 上的复跑见「定稿用户模型上的复跑」。数字来自 `v3-retrieve`、`v3-prerank`、`v3-retrieval-tune` 的输出（`$MMRR_OUTPUT_ROOT/v3/{retrieval,prerank}/<run_id>/`），运行手册见 `docs/v3_retrieval.md`，运行记录在 `reports/v3/runs/ws5-*.json`。全程在云端 4 核 CPU 容器上完成，未使用 GPU。
 
 ## 结论
 
 | 验收项 | 门槛 | 结果 | |
 |---|---|---|---|
-| 合并池 Recall vs seq 单路 Recall@650 | 高于 | 61.18% vs 60.98%（池大小均为 650；配对差 +0.20 点，独有命中 123 vs 113，McNemar p = 0.56） | 数值过线，统计上持平 |
+| 合并池 Recall vs seq 单路 Recall@650 | 高于 | 61.18% vs 60.98%（池大小均为 650；配对差 +0.20 点，独有命中 123 vs 113，McNemar p = 0.56）；三个定稿种子上为 +0.22 / +0.18 / -0.38 点，均不显著 | 统计上持平，s2027 数值略低 |
 | 低频目标（训练出现 1–10 次，n = 880）池 Recall | > 20.11%（V2 三路 Top-400） | 37.84%（seq@650 为 33.75%） | 通过 |
 | 每路独家命中、与 seq 重叠、逐路去掉一路 | 报告 | 见下文表 2、表 3 | 完成 |
 | 粗排前 200 对精排前十命中的保留率 | ≥ 95% | 99.70%（WS6 ranker_v1 在全 650 上的前十命中 667 个，落在粗排前 200 之外的 2 个；条目保留 99.44%；见表 8） | 通过 |
@@ -26,29 +26,31 @@
 | 名称 | 内容 | 用途 |
 |---|---|---|
 | `artifacts/ws5/pool_v1` | `val/candidates.jsonl`（5,000 行，契约 candidate_row，650 候选/请求）；`train/fold{k}.npz`（5 折交叉拟合，只存目标在池中的请求，每折约 27.7k 行）+ `train/summary_fold{k}.parquet`（该折全部请求和各路是否命中）；`meta.json` | WS6 训练与验证 |
-| `artifacts/ws5/pool_v2_s2025` | 同 pool_v1 的格式，用 WS4 定稿模型 `user_model_ws3_v2_s2025`，最终配置（cold 历史 10 条、seq 加权 RRF，`meta.json` 的 `config.rrf_weights` / `rrf_constant` 写明了池分数的算法） | WS6 ranker_v2 训练与验证 |
-| `artifacts/ws5/prerank_ce_v2_s2025` | 同 prerank_v1 的格式，在 pool_v2_s2025 上只用目标 CE 训练 | WS6 ranker_v2 的粗排视角；蒸馏版为 prerank_v2_s2025 |
+| `artifacts/ws5/pool_v2_s{2025,2026,2027}` | 同 pool_v1 的格式，用 WS4 定稿模型 `user_model_ws3_v2_s{种子}`，最终配置（cold 历史 10 条、seq 加权 RRF，`meta.json` 的 `config.rrf_weights` / `rrf_constant` 写明了池分数的算法） | WS6 ranker_v2 训练与验证 |
+| `artifacts/ws5/prerank_ce_v2_s{2025,2026,2027}` | 同 prerank_v1 的格式，在对应 pool_v2 上只用目标 CE 训练 | WS6 ranker_v2 的粗排视角；蒸馏版为 prerank_v2_s{种子} |
 | `artifacts/ws5/prerank_v1` | `model_full.pt`（验证 / 测试 / 服务）、`model_fold{k}.pt`、`train/fold{k}_scores.npz`（与 pool_v1 训练折逐位对齐）、`val/scores.jsonl`（粗排前 200）、`val/ranks.jsonl` | WS6 取池内前 150；WS7 服务 |
 
 pool_v1 用的是提交 `ac6b668` 时的配置（cold 历史 50 条、等权 RRF 排序）；之后的配置只把 cold 历史改为最近 10 条（低频组召回不变，见附录 B）、池排序改为 seq 加权 RRF。两版验证集候选集合几乎相同：池 Recall 61.16% / 61.18%，低频组 37.73% / 37.84%。训练池 5 折的池 Recall 为 55.6%–56.0%（训练前缀里短历史更多）。
 
 ## 结果
 
-### 定稿用户模型上的复跑（pool_v2_s2025）
+### 定稿用户模型上的复跑（pool_v2_s{2025,2026,2027}）
 
-WS4 定稿模型 `user_model_ws3_v2_s2025`（ID + WS3 语义 ID + 对齐向量）发布后，用同一套配置重跑（`ws5-pool-v2-s2025`、`ws5-prerank-ce-v2-s2025`）：
+WS4 定稿模型 `user_model_ws3_v2_s{2025,2026,2027}`（ID + WS3 语义 ID + 对齐向量，三个种子）发布后，用同一套配额和最终配置（cold 历史 10 条、seq 加权 RRF）各生成一套候选池和只用目标 CE 训练的粗排（`ws5-pool-v2-s{种子}`、`ws5-prerank-ce-v2-s{种子}`）。为了三个种子之间可比，没有按种子单独调配额。验证集：
 
-| 指标（验证集） | pool_v1（idclip_v1_s2025） | pool_v2_s2025（ws3_v2_s2025） |
-|---|---:|---:|
-| seq@650 | 60.98% | 60.16% |
-| 合并池 Recall（650） | 61.18% | 60.38%（独有命中 112 vs 101，McNemar p = 0.49） |
-| 低频组池 Recall（seq@650） | 37.84%（33.75%） | 38.75%（35.45%） |
-| 零频组池 Recall（23 条） | 13.04% | 17.39% |
-| 训练 5 折池 Recall | 55.6%–56.0% | 54.8%–56.0% |
-| 粗排 Recall@200（用户模型序） | 42.20%（41.68%） | 41.70%（41.22%） |
-| 粗排 P95 | 0.75 ms | 0.79 ms |
+| 用户模型 | seq@650 | 合并池 | 差（点） | 独有命中（池 / seq） | McNemar p | 低频组池（seq@650） | 训练 5 折池 Recall | 粗排 Recall@200（用户模型序） | 粗排前 200 保留 |
+|---|---:|---:|---:|---|---:|---|---|---|---:|
+| idclip_v1_s2025（pool_v1） | 60.98% | 61.16% | +0.18 | 123 / 113¹ | 0.56¹ | 37.73%（33.75%） | 55.6%–56.0% | 42.20%（41.68%） | 69.0% |
+| ws3_v2_s2025 | 60.16% | 60.38% | +0.22 | 112 / 101 | 0.49 | 38.75%（35.45%） | 54.8%–56.0% | 41.70%（41.22%） | 69.1% |
+| ws3_v2_s2026 | 61.64% | 61.82% | +0.18 | 104 / 95 | 0.57 | 38.64%（35.11%） | 55.6%–56.2% | 43.16%（42.86%） | 69.8% |
+| ws3_v2_s2027 | 61.82% | 61.44% | -0.38 | 96 / 115 | 0.22 | 38.07%（34.89%） | 55.6%–56.0% | 42.90%（42.44%） | 69.8% |
 
-各路的表现与表 2 一致：cluster 是唯一去掉后池 Recall 明显下降的路（-0.34 点），cold 在总体上略拖分（+0.22 点）但贡献低频与零频命中。s2026、s2027 发布后按同一套配置生成 `pool_v2_s{种子}`。
+¹ 用最终配置重跑的同一组配额（`ws5-val-v1e`，池 Recall 61.18%）。
+
+- 「合并池 − seq@650」在四个用户模型上是 +0.18 / +0.22 / +0.18 / -0.38 点，没有一个显著（McNemar p ≥ 0.22）：合并池在总体 Recall 上与 seq@650 持平，s2027 上数值略低。
+- 低频组每个模型都比 seq@650 高 3.2–4.0 点，远高于 20.11% 的门槛。
+- 粗排对用户模型序的提升在每个模型上都是 +0.3～0.5 点（Recall@200）。
+- 各路的表现与表 2 一致：cluster 是唯一去掉后池 Recall 明显下降的路，cold 在总体上略拖分但贡献低频与零频命中。
 
 ### 表 1：验证集召回（最终配置，`ws5-val-v1e`）
 
@@ -202,7 +204,6 @@ WS4 定稿模型 `user_model_ws3_v2_s2025`（ID + WS3 语义 ID + 对齐向量�
 ## 待补（依赖 WS6）
 
 - WS6 `ranker_v2_s{种子}`（s2025 约 12:30 UTC）带验证集和交叉拟合的训练池教师分数：粗排加 listwise KL 蒸馏（`distill_from=ranker`、`--teacher`），发布 `prerank_v2_s{种子}`，再测一次保留率和端到端 HR@10。
-- WS4 的 s2026、s2027 发布后各生成 `pool_v2_s{种子}` 与 CE 粗排（每个种子约 25 分钟）。
 
 ## 附录
 
