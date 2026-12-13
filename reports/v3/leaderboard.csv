@@ -1,4 +1,6 @@
 run_id,workstream,split,protocol,history_len,seed,Recall@400,HR@10,NDCG@10,MRR,coverage@10,ILD@10,lowfreq_HR@10,p95_ms,config_sha256,artifact_dir
+ws6-ws5pool-ws4-umid-s2025,WS6,val,A,50,2025,0.42200,0.13300,0.07674,0.06713,0.37763,0.15038,0.05537,11.71,6bd2254bc488e2fc7339e5d283b9678a843061e5c98d31b8b740c307cd23d1a5,v3/ranker/ws6-ws5pool-ws4-umid-s2025
+ws7-slate-serve-ranker-v1-s2025,WS7,val,A,50,2025,,0.13300,0.07636,0.06667,0.40193,0.16275,0.05869,29.84,7f81c81e5a3cf6f2331b41bf648586c136f4f753cdb14999bf58395c4c5adaff,artifacts/ws7/slate_v3
 ws7-slate-serve-s2025,WS7,val,A,50,2025,,0.12920,0.07246,0.06293,0.34459,0.17073,0.04873,31.07,7f81c81e5a3cf6f2331b41bf648586c136f4f753cdb14999bf58395c4c5adaff,artifacts/ws7/slate_v2
 ws4-um-idclip-v1-s2025,WS4,val,A,50,2025,0.52880,0.12140,0.06737,0.05902,0.26915,,0.01932,1.76,93b63f57cbb7fdb1509c20c5bf13ceb8cae50592870d9a30cea2d69fbc833017,artifacts/ws4/user_model_idclip_v1_s2025
 v2-frozen-val,V2,val,A,5,2025,0.29300,0.11400,0.06608,,,,,,v2-frozen,seed_outputs/v2_reference/val_frozen_v2
