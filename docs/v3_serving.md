@@ -11,8 +11,8 @@
 python scripts/pipeline.py v3-recommend --history 3176 16351 17865 17698 --k 10
 python scripts/pipeline.py v3-recommend --request-id anon
 
-# 验证集批量列表：WS5 pool_v1 和 WS6 ranker_v1 都发布后自动使用，否则用 V2 替身
-python scripts/pipeline.py v3-slate --sweep                       # λ 扫描 + 规则消融，写 sweep.json
+# 验证集批量列表：--serve 用 recommend() 自己的输入（推荐）；不加时读文件（WS5 pool_v1 + WS6 ranker_v1，否则 V2 替身）
+python scripts/pipeline.py v3-slate --serve --sweep               # λ 扫描 + 规则消融，写 sweep.json
 python scripts/pipeline.py v3-slate --candidates <pool.jsonl> --scores <scores.jsonl>
 
 # 延迟：单线程、200 名验证用户、15 条预热；--v2-baseline 在同一进程交错计时 V2 冻结版
@@ -20,7 +20,7 @@ OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
   python scripts/pipeline.py v3-benchmark --v2-baseline --output <bench.json>
 
 # 正式运行：写运行记录、发布产物（名字不能重复）
-python scripts/pipeline.py v3-slate --sweep --record --benchmark <bench.json> --publish slate_v2
+python scripts/pipeline.py v3-slate --serve --sweep --record --benchmark <bench.json> --publish slate_v3
 python scripts/pipeline.py v3-leaderboard
 ```
 
@@ -71,7 +71,11 @@ python scripts/pipeline.py v3-leaderboard
 - 粗排不可用时，按合并器自带的顺序取前 200（WS5 的合并器是 seq 加权 RRF，验证集前 200 召回 42.0%；等权 RRF 只有 36.7%）；候选池没有分数时才用 RRF(60)。
 - 精排不可用时，把能拿到的模型分各自在本请求的候选内做 z-score，再等权相加：用户模型分、V2 E2 DIN（DIN 失败换 LightGBM）、粗排模型分（粗排走了兜底就不算）。`model_versions.ranker` 写成 `fusion:user_model+v2_din+prerank` 这样的形式。只剩一个分数时直接用它；一个都没有时用池内顺序。等权、不调参，理由和数字见 [WS7 报告](../reports/v3/ws7-serving.md) 第 11 节。
 
-`configs/v3/serve.json` 里 WS4/5/6 都为 null 时，每个请求的 fallbacks 是 `user_model_unavailable, v2_retrieval, ranker_unavailable`，级别 2：V2 三路 Top-400 → V2 E2 DIN → V3 列表规则。接上 WS4 用户模型、WS5 召回和粗排、精排仍为 null 时，fallbacks 只有 `ranker_unavailable`，级别 1。
+`configs/v3/serve.json` 已登记 WS4 用户模型和 WS5 召回、粗排（`budget` 650），精排为 null。`torch_threads`（默认 1）在加载时设置 torch 线程数：单请求很小，torch 默认的多线程会让 P95 从约 20 ms 涨到约 150 ms；0 表示不改。`Recommender.from_config` 会先跑两次预热请求。
+
+`v3-slate --serve` 对每个查询跑 `Recommender.prepare()`（列表规则之前的全部阶段），用这些输入做 λ 扫描、导出和发布，`slate.jsonl` 每行带自己的降级码。
+
+若把 WS4/5/6 都改回 null，每个请求的 fallbacks 是 `user_model_unavailable, v2_retrieval, ranker_unavailable`，级别 2：V2 三路 Top-400 → V2 E2 DIN → V3 列表规则。接上 WS4 用户模型、WS5 召回和粗排、精排仍为 null 时，fallbacks 只有 `ranker_unavailable`，级别 1。
 
 ## V2 降级层
 

@@ -420,8 +420,20 @@ needs_bundle = pytest.mark.skipif(
     reason="needs the shared V3 bundle, the CLIP cache and WS3 artifacts")
 
 
+needs_v3_modules = pytest.mark.skipif(
+    BUNDLE is None or not (BUNDLE / "artifacts" / "ws4" / "user_model_idclip_v1_s2025" / "full").is_dir()
+    or not (BUNDLE / "artifacts" / "ws5" / "prerank_v1").is_dir(),
+    reason="needs the WS4 user model and WS5 prerank_v1 in the shared store")
+
+
 @pytest.fixture(scope="module")
 def real_recommender():
+    """V2 tier only: the V3 stages switched off, as before WS4/WS5 were registered."""
+    return Recommender.from_config(user_model=None, retrieval=None, prerank=None, ranker=None)
+
+
+@pytest.fixture(scope="module")
+def real_v3_recommender():
     return Recommender.from_config()
 
 
@@ -451,3 +463,47 @@ def test_real_recommend_returns_k_items_with_v2_fallbacks(real_recommender):
     assert slate.fallbacks == ["user_model_unavailable", "v2_retrieval", "ranker_unavailable"]
     empty = real_recommender.recommend([], 10)
     assert len(empty.items) == 10 and "empty_history" in empty.fallbacks
+
+
+@needs_bundle
+@needs_v3_modules
+def test_registered_serve_json_runs_the_v3_path(real_v3_recommender):
+    rec = real_v3_recommender
+    assert rec.c.startup_fallbacks == [] and rec.c.user_model is not None and rec.c.prerank is not None
+    assert set(rec.c.routes) == set(rec.c.quotas) and rec.c.budget == 650
+    slate = rec.recommend([3176, 16351, 17865, 17698], 10)
+    assert len(slate.items) == 10 and len(set(slate.items)) == 10
+    assert slate.fallbacks == ["ranker_unavailable"] and slate.fallback_level == 1
+    assert slate.model_versions["ranker"] == "fusion:user_model+v2_din+prerank"
+    assert slate.model_versions["user_model"].startswith("user_model_idclip_v1_s2025/full@")
+
+
+def test_serve_queries_feed_v3_slate_with_per_query_fallbacks(tmp_path):
+    import pandas as pd
+
+    from mmrr.io import read_jsonl
+    from mmrr.v3 import contracts
+    from mmrr.v3.slate import batch
+
+    histories = [[5, 17, 33, 2], [10, 11, 12], [100000, 100001], [40, 41]]
+    frame = pd.DataFrame({"query_id": [f"val-{n}" for n in range(4)], "user": ["u0", "u1", "u2", "u3"],
+                          "split": "val", "fold": -1, "prefix_end": [4, 3, 2, 2], "history": histories,
+                          "target": [7, 13, 50, 99], "full_history_len": [4, 3, 2, 2]})
+    contracts.write_queries(frame, tmp_path / "val.parquet", "val", 50)
+    rec = build(ranker=None, user_model="scoring")
+    queries, info = batch.serve_queries(rec, tmp_path / "val.parquet", "val", log=lambda *_: None)
+    assert [q.query_id for q in queries] == ["val-0", "val-1", "val-2", "val-3"]
+    assert queries[0].fallbacks == ["ranker_unavailable"]
+    assert queries[0].versions["ranker"] == "fusion:user_model+v2_din+prerank"
+    assert queries[2].fallbacks == ["unknown_history_items_ignored", "empty_history"]
+    assert info["fallbacks"] == {"ranker_unavailable": 3, "unknown_history_items_ignored,empty_history": 1}
+    assert 0.0 <= info["retrieval_recall"] <= 1.0 and info["retrieval_pool_size"] > len(queries[0].pool.items)
+    slates = batch.run(queries, rec.c.slate)
+    for n in (0, 1, 3):                        # batch slates are exactly what recommend() serves
+        assert slates[n].items == rec.recommend(histories[n], 10, request_id=f"val-{n}").items
+    result = batch.evaluate(queries, slates, rec.c.items, rec.c.slate.cfg, samples=0)
+    batch.export(tmp_path / "out", queries, slates, rec.c.slate, info, result, {"split": "val"})
+    rows = list(read_jsonl(tmp_path / "out" / "slate.jsonl"))
+    assert rows[0]["fallbacks"] == ["ranker_unavailable"] and rows[0]["fallback_level"] == 1
+    assert rows[2]["fallback_level"] == 3
+    assert rows[0]["model_versions"]["ranker"] == "fusion:user_model+v2_din+prerank"
