@@ -43,11 +43,11 @@ class WS4UserModel:
         return [[int(self.item_ids[r - F.ROW_OFFSET]) for r in row if r >= F.ROW_OFFSET] for row in history_rows]
 
     def signals(self, history_rows: np.ndarray, cand_rows: np.ndarray, state=None):
-        """(B, N) catalog scores (= ``score_all(state, exclude_history=False)``) and (B, C) best-interest
+        """(B, N) catalog scores (``score_all(state, exclude_history=False)``) and (B, C) best-interest
         scores. ``state``: the request's UserState when the caller already encoded it (serving)."""
         if state is None:
             state = self.model.encode(self.histories(history_rows))
-        scores = np.asarray(state.short, dtype=np.float32) @ self.items.T
+        scores = self.model.score_all(state, exclude_history=False)    # the user model's own catalog scores
         cand = np.clip(cand_rows - F.ROW_OFFSET, 0, len(self.item_ids) - 1)
         interest = np.einsum("bkd,bcd->bkc", state.interests, self.items[cand]).max(axis=1)
         return scores.astype(np.float32, copy=False), interest.astype(np.float32)
