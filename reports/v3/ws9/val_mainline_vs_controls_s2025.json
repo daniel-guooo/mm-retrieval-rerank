@@ -1,0 +1,178 @@
+{
+  "schema_version": 1,
+  "git_commit": "66806581b9144932b008a9f0bb41306787973adf",
+  "created_at": "2026-12-13T13:55:00+00:00",
+  "split": "val",
+  "mainline": "outputs/v3/eval/val-pre/v3_mainline (seed 2025)",
+  "note": "paired bootstrap (2,000, seed 2025): mainline minus each declared control, val, from saved ranks",
+  "mainline_vs": {
+    "v3_keep200": {
+      "HR@10": {
+        "metric": "HR@10",
+        "n": 5000,
+        "baseline": 0.1344,
+        "variant": 0.1342,
+        "diff": -0.0002,
+        "ci_low": -0.0010049999999999998,
+        "ci_high": 0.0006,
+        "significant": false
+      },
+      "NDCG@10": {
+        "metric": "NDCG@10",
+        "n": 5000,
+        "baseline": 0.0776976776379031,
+        "variant": 0.07770816140770893,
+        "diff": 1.0483769805841003e-05,
+        "ci_low": -0.0003820112625427386,
+        "ci_high": 0.00038014875216101427,
+        "significant": false
+      },
+      "HR@3": {
+        "metric": "HR@3",
+        "n": 5000,
+        "baseline": 0.0714,
+        "variant": 0.0712,
+        "diff": -0.0002,
+        "ci_low": -0.0008,
+        "ci_high": 0.0,
+        "significant": false
+      },
+      "MRR": {
+        "metric": "MRR",
+        "n": 5000,
+        "baseline": 0.06767521555221175,
+        "variant": 0.0670148386558825,
+        "diff": -0.0006603768963292371,
+        "ci_low": -0.0009768556660277007,
+        "ci_high": -0.0003082611014833936,
+        "significant": false
+      }
+    },
+    "v3_no_ranker": {
+      "HR@10": {
+        "metric": "HR@10",
+        "n": 5000,
+        "baseline": 0.1318,
+        "variant": 0.1342,
+        "diff": 0.0024,
+        "ci_low": -0.0024,
+        "ci_high": 0.0074,
+        "significant": false
+      },
+      "NDCG@10": {
+        "metric": "NDCG@10",
+        "n": 5000,
+        "baseline": 0.07544254333623096,
+        "variant": 0.07770816140770893,
+        "diff": 0.002265618071477987,
+        "ci_low": -0.0003420991183276926,
+        "ci_high": 0.004839907754204749,
+        "significant": false
+      },
+      "HR@3": {
+        "metric": "HR@3",
+        "n": 5000,
+        "baseline": 0.0692,
+        "variant": 0.0712,
+        "diff": 0.002,
+        "ci_low": -0.0022,
+        "ci_high": 0.0062,
+        "significant": false
+      },
+      "MRR": {
+        "metric": "MRR",
+        "n": 5000,
+        "baseline": 0.06500219372494986,
+        "variant": 0.0670148386558825,
+        "diff": 0.0020126449309326388,
+        "ci_low": -0.00043652647680391744,
+        "ci_high": 0.004490797151354214,
+        "significant": false
+      }
+    },
+    "ws4_user_model": {
+      "HR@10": {
+        "metric": "HR@10",
+        "n": 5000,
+        "baseline": 0.119,
+        "variant": 0.1342,
+        "diff": 0.0152,
+        "ci_low": 0.0094,
+        "ci_high": 0.0212,
+        "significant": true
+      },
+      "NDCG@10": {
+        "metric": "NDCG@10",
+        "n": 5000,
+        "baseline": 0.0694129306789876,
+        "variant": 0.07770816140770893,
+        "diff": 0.008295230728721358,
+        "ci_low": 0.004979507650350702,
+        "ci_high": 0.011773329892315432,
+        "significant": true
+      },
+      "HR@3": {
+        "metric": "HR@3",
+        "n": 5000,
+        "baseline": 0.062,
+        "variant": 0.0712,
+        "diff": 0.0092,
+        "ci_low": 0.0042,
+        "ci_high": 0.014,
+        "significant": true
+      },
+      "MRR": {
+        "metric": "MRR",
+        "n": 5000,
+        "baseline": 0.06246746822510916,
+        "variant": 0.0670148386558825,
+        "diff": 0.004547370430773347,
+        "ci_low": 0.0013156722842441486,
+        "ci_high": 0.007825811556101916,
+        "significant": true
+      }
+    },
+    "ws2_sasrec_ce": {
+      "HR@10": {
+        "metric": "HR@10",
+        "n": 5000,
+        "baseline": 0.101,
+        "variant": 0.1342,
+        "diff": 0.0332,
+        "ci_low": 0.0254,
+        "ci_high": 0.0412,
+        "significant": true
+      },
+      "NDCG@10": {
+        "metric": "NDCG@10",
+        "n": 5000,
+        "baseline": 0.05839804870287811,
+        "variant": 0.07770816140770893,
+        "diff": 0.01931011270483084,
+        "ci_low": 0.014476641577399006,
+        "ci_high": 0.023843814059514332,
+        "significant": true
+      },
+      "HR@3": {
+        "metric": "HR@3",
+        "n": 5000,
+        "baseline": 0.0526,
+        "variant": 0.0712,
+        "diff": 0.0186,
+        "ci_low": 0.0122,
+        "ci_high": 0.0248,
+        "significant": true
+      },
+      "MRR": {
+        "metric": "MRR",
+        "n": 5000,
+        "baseline": 0.05268771048646928,
+        "variant": 0.0670148386558825,
+        "diff": 0.014327128169413214,
+        "ci_low": 0.009970792685226887,
+        "ci_high": 0.01838321237613306,
+        "significant": true
+      }
+    }
+  }
+}
