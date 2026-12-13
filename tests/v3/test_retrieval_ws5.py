@@ -296,7 +296,7 @@ def test_train_fold_writer_roundtrip(tmp_path):
 
 def test_settings_load_and_overrides():
     cfg = settings.load()
-    assert sum(cfg["quotas"].values()) >= cfg["budget"]
+    assert all(q > 0 for q in cfg["quotas"].values()) and cfg["quotas"]["seq"] <= cfg["budget"]
     assert set(cfg["quotas"]) == set(settings.ROUTES)
     changed = settings.check(settings.apply_overrides(cfg, ["quotas.cf=100", "cold.history=20"]))
     assert changed["quotas"]["cf"] == 100 and changed["cold"]["history"] == 20 and cfg["quotas"]["cf"] != 100

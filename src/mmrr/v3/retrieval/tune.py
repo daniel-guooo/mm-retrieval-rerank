@@ -47,6 +47,12 @@ def evaluate_setting(outputs, quotas: Mapping[str, int], budget: int, targets, r
     matched = np.array([r is not None and r <= len(p) for r, p in zip(seq_rank, pools)])
     result = {"pool_recall": float(hit.mean()), "mean_pool_size": float(np.mean([len(p) for p in pools])),
               "seq_recall_matched": float(matched.mean()), "gain_over_seq": float(hit.mean() - matched.mean())}
+    target_pos = positions_of(np.asarray(targets, dtype=np.int64)[:, None], np.asarray(backend.item_ids))[:, 0]
+    target_freq = np.where(target_pos >= 0, np.asarray(freq)[np.maximum(target_pos, 0)], 0)
+    low = (target_freq >= 1) & (target_freq <= 10)
+    if low.any():
+        result["lowfreq_pool_recall"] = float(hit[low].mean())
+        result["lowfreq_seq_recall_matched"] = float(matched[low].mean())
     if model is not None:
         data = pools_to_arrays(pools, targets, routes, short, backend, freq)
         result.update({f"prerank_recall{k}": v for k, v in

@@ -1,18 +1,18 @@
 {
   "_owner": "WS5",
-  "_note": "Quotas from design doc section 7; tuned on validation (prerank Recall@200 proxy until WS6 ships, then HR@10 after prerank + ranker). The pool is the deduplicated union of each route's top-quota items, topped up to `budget` with the following seq items.",
-  "quotas": {"seq": 300, "multi": 160, "cf": 150, "cluster": 50, "cold": 50, "explore": 20},
+  "_note": "Design-doc quotas were seq 300, multi 4x40, cf 150, cluster 50, cold 50, explore 20; these are tuned on validation for the WS4 user model (reports/v3/ws5-retrieval.md). cluster.seq_window follows the seq quota. The pool is the deduplicated union of each route's top-quota items, topped up to `budget` with the following seq items.",
+  "quotas": {"seq": 500, "multi": 20, "cf": 25, "cluster": 50, "cold": 25, "explore": 10},
   "multi_interests": 4,
   "multi_per_interest": 40,
   "multi_source": "auto",
   "prerank_keep": 200,
   "budget": 650,
   "rrf_constant": 60,
-  "user_model": {"kind": "ws4", "artifact": "ws4/user_model_v1"},
+  "user_model": {"kind": "ws4", "artifact": "ws4/user_model_idclip_v1_s2025"},
   "item_vectors": "aligned_v1",
   "semantic_ids": "aligned_v1",
   "cf": {"recent": 5, "decay": 0.8, "weights": {"covisit": 1, "transition": 2}, "depth": 2.0},
-  "cluster": {"level": 0, "seq_window": 300, "deficit_ratio": 0.5, "max_clusters": 8},
+  "cluster": {"level": 0, "seq_window": 500, "deficit_ratio": 0.5, "max_clusters": 8},
   "cold": {"max_freq": 10, "w_max": 0.75, "w_last": 0.25, "history": 50, "sources": {"aligned_v1": 1.0}},
   "explore": {"max_freq": 5, "level": 0}
 }

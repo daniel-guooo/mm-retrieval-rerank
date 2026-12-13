@@ -19,6 +19,8 @@ def add_arguments(p):
     p.add_argument("--objective", default="prerank_recall@200")
     p.add_argument("--max-queries", type=int)
     p.add_argument("--rounds", type=int, default=2)
+    p.add_argument("--start", help="JSON quotas to start from (default: configs/v3/retrieval.json)")
+    p.add_argument("--set", action="append", default=[], metavar="KEY=JSON", help="config override, repeatable")
 
 
 def run(args):
@@ -33,7 +35,9 @@ def run(args):
     from mmrr.v3.retrieval.run import load_assets, read_queries, route_names, user_model_path
     from mmrr.v3.retrieval.tune import coordinate_search
 
-    cfg = settings.load()
+    cfg = settings.apply_overrides(settings.load(), args.set)
+    if args.start:
+        cfg["quotas"] = {**cfg["quotas"], **json.loads(args.start)}
     if args.user_model_kind:
         cfg["user_model"]["kind"] = args.user_model_kind
     grid = json.loads(args.grid) if args.grid else DEFAULT_GRID

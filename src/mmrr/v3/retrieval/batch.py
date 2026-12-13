@@ -39,17 +39,21 @@ class RetrievalBatch:
         """
         key = ("interests", source, k)
         if key not in self._cache:
-            heads = np.asarray(self.state.interests)
+            heads = np.asarray(self.state.interests, dtype=np.float32)
+            emb = self.assets.item_embeddings()
             if source == "model" or (source == "auto" and heads.ndim == 3 and heads.shape[1] >= 2):
-                self._cache[key] = self.assets.backend.score_interests(self.state)
+                vectors = heads                    # same as backend.score_interests, via one BLAS call
             else:
-                emb = self.assets.item_embeddings()
                 vectors = cluster_interests(self.positions, self.assets.items.codes[:, 0], emb, k,
                                             np.asarray(self.state.short, dtype=np.float32))
-                scores = np.einsum("bkd,nd->bkn", vectors, emb).astype(np.float32)
-                for row, history in enumerate(self.positions):
-                    scores[row, :, history] = -np.inf
-                self._cache[key] = scores
+            b, kk, d = vectors.shape
+            scores = (vectors.reshape(b * kk, d) @ emb.T).reshape(b, kk, -1).astype(np.float32, copy=False)
+            eligible = getattr(self.assets.backend, "eligible", None)
+            if eligible is not None:
+                scores[..., ~eligible] = -np.inf
+            for row, history in enumerate(self.positions):
+                scores[row, :, history] = -np.inf
+            self._cache[key] = scores
         return self._cache[key]
 
     def seq_top(self, k: int) -> list[np.ndarray]:
