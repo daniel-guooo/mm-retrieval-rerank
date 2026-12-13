@@ -173,14 +173,36 @@ def evaluate_single(name: str, kind: str, path: str, split: str, table, *, items
     return SystemResult(name, kind, seed, ranks, metrics, {"path": path}, users, targets)
 
 
-def evaluate_v2(name: str, split: str, table, *, allow_test: bool = False) -> SystemResult:
+def v2_lists(split: str, k: int = 10) -> dict[str, list[int]] | None:
+    """Frozen V2 top-k lists (DIN rerank order) keyed by user, where the bundle has them: val only."""
+    if split != "val":
+        return None
+    path = paths.shared_root() / "seed_outputs" / "v2_reference" / "val_frozen_v2" / "din_scores.jsonl"
+    if not path.is_file():
+        return None
+    out = {}
+    with path.open(encoding="utf-8") as handle:
+        for line in handle:
+            row = json.loads(line)
+            out[str(row["user"])] = [int(i) for i in row["reranked"][:k]]
+    return out
+
+
+def evaluate_v2(name: str, split: str, table, *, allow_test: bool = False, items=None) -> SystemResult:
     by_user = rank_metrics.v2_reference_ranks(split, allow_test=allow_test)
     ranks, users, targets = {}, {}, {}
     for qid, user, target in zip(table["query_id"], table["user"], table["target"]):
         if str(user) not in by_user:
             raise contracts.ContractError(f"V2 reference has no rank for {split} user {user}")
         ranks[str(qid)], users[str(qid)], targets[str(qid)] = by_user[str(user)], str(user), int(target)
-    return SystemResult(name, "v2_reference", None, ranks, accuracy(ranks), {}, users, targets)
+    metrics = accuracy(ranks)
+    lists = v2_lists(split) if items is not None else None
+    if lists is not None:
+        qids = sorted(ranks)
+        if all(users[q] in lists for q in qids):
+            metrics.update(list_metrics(items, [lists[users[q]] for q in qids], [ranks[q] for q in qids],
+                                        [targets[q] for q in qids]))
+    return SystemResult(name, "v2_reference", None, ranks, metrics, {}, users, targets)
 
 
 HISTORY_BUCKETS = (("4", 4, 4), ("5", 5, 5), ("6-10", 6, 10), (">10", 11, None))
@@ -233,7 +255,9 @@ def evaluate_controls(controls: Sequence[Mapping], cfg: Mapping, split: str, *, 
         name, kind = control["name"], control["kind"]
         log(f"== {name} ({kind}) on {split}")
         if kind == "v2_reference":
-            out.append(evaluate_v2(name, split, table, allow_test=allow_test))
+            if items is None and split == "val":
+                items, _ = _slate_items()
+            out.append(evaluate_v2(name, split, table, allow_test=allow_test, items=items))
         elif kind == "serve":
             serve_cfg = spec.eval_serve_config(cfg, control, base)
             if not control.get("overrides"):

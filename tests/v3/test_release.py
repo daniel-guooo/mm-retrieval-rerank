@@ -292,3 +292,13 @@ def test_grouped_splits_by_history_length_and_target_frequency():
     assert out["target_train_freq"]["1-10"]["a"]["HR@10"] == 0.0
     assert out["target_train_freq"][">100"]["a"]["HR@10"] == 0.0
     assert sum(g["n"] for g in out["history_len"].values()) == 3
+
+
+def test_v2_lists_come_from_the_val_rerank_file_only(tmp_path, monkeypatch):
+    monkeypatch.setenv("MMRR_SHARED_ROOT", str(tmp_path))
+    ref = tmp_path / "seed_outputs" / "v2_reference" / "val_frozen_v2"
+    ref.mkdir(parents=True)
+    rows = [{"user": "7", "target": 3, "candidates": [1, 2, 3], "scores": [0.1, 0.3, 0.2], "reranked": [2, 3, 1]}]
+    (ref / "din_scores.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    assert evaluate.v2_lists("val", k=2) == {"7": [2, 3]}
+    assert evaluate.v2_lists("test") is None
