@@ -18,6 +18,7 @@ def add_arguments(p):
     p.add_argument("--record", help="save reports/v3/runs/<id>.json with this run id")
     p.add_argument("--seed", type=int)
     p.add_argument("--publish", help="publish the run to artifacts/ws6/<name>/ after scoring")
+    p.add_argument("--keep", type=int, default=200, help="WS5 pools: coarse top-k the ranker sees")
 
 
 def run(args):
@@ -25,7 +26,8 @@ def run(args):
     from mmrr.v3.ranker.train import load_checkpoint
 
     directory = paths.stage_dir("ranker", args.run)
-    report = export_validation(directory / "best.pt", groups_dir(args.groups), directory, benchmark=args.benchmark)
+    report = export_validation(directory / "best.pt", groups_dir(args.groups), directory, benchmark=args.benchmark,
+                               keep=args.keep)
     _, blob = load_checkpoint(directory / "best.pt")
     cfg = blob["config"]
     from mmrr.v3.config import config_hash
@@ -40,8 +42,8 @@ def run(args):
 
         print(publish_run(directory, args.publish, f"WS6 ranker run {args.run}"))
     out = {"metrics": {k: report["metrics"][k] for k in ("HR@10", "NDCG@10", "cond_HR@10")},
-           "v2_din": report["v2_din"],
+           "v2_frozen": report["v2_frozen"],
            "paired": {k: {f: round(v[f], 5) for f in ("diff", "ci_low", "ci_high")}
-                      for k, v in report["paired_vs_v2_din"].items()},
+                      for k, v in report["paired_vs_v2"].items()},
            "latency": report.get("latency")}
     print(json.dumps(out, indent=2))

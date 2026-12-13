@@ -276,7 +276,8 @@ def test_route_block_summary_and_ws5_layout():
            "route_scores": {"seq": [0.9, None, 0.5], "cf": [None, None, 0.4]}}
     lay = settings.layout("ws5")
     block = F.route_block([row], [np.arange(3)], lay.routes)
-    assert block.shape == (1, 3, len(lay.groups["route"]))
+    assert block.shape == (1, 3, len(F.route_names(lay.routes)))
+    assert "pool_rank_log" not in lay.index and "pool_rank_log" in settings.FEATURE_INDEX
     assert block[0, :, 2].tolist() == [1.0, 0.0, 2.0]                     # routes that retrieved it
     assert block[0, :, 3] == pytest.approx(np.log1p([1, settings.MISSING_RANK, 2]))
     assert lay.groups["user"] == settings.GROUPS["user"] and "seq_hit" in lay.index
@@ -300,3 +301,58 @@ def test_old_shards_load_by_feature_name(tmp_path):
     assert loaded["missing_features"] == ["routes_hit", "clip_text_max"]
     assert data["features"].shape[-1] == len(settings.FEATURES)
     assert (data["features"][..., settings.FEATURE_INDEX["routes_hit"]] == 0).all()
+
+
+def test_ws4_signals_adapter_with_a_fake_user_model():
+    from mmrr.v3.ranker.user_signals import WS4UserModel
+
+    store = FakeStore()
+    side = F.ItemSide.from_store(store, None)
+    rng = np.random.default_rng(9)
+    items = rng.normal(size=(N_ITEMS, 8)).astype(np.float32)
+
+    class State:
+        def __init__(self, histories):
+            self.histories = histories
+            self.short = rng.normal(size=(len(histories), 8)).astype(np.float32)
+            self.interests = rng.normal(size=(len(histories), 4, 8)).astype(np.float32)
+
+    class Fake:
+        item_ids = store.item_ids
+        seen = []
+
+        def encode(self, histories):
+            self.seen.append(histories)
+            return State(histories)
+
+        def score_all(self, state, exclude_history=True):
+            return state.short @ items.T
+
+        def item_embeddings(self):
+            return items
+
+    um = WS4UserModel(Fake(), store.item_ids)
+    history_rows = side.rows(np.array([[-1, 10, 11], [-1, -1, 12]]))
+    cand_rows = side.rows(np.array([[20, 21], [22, 23]]))
+    scores, interest = um.signals(history_rows, cand_rows)
+    assert Fake.seen[0] == [[10, 11], [12]]
+    assert scores.shape == (2, N_ITEMS) and interest.shape == (2, 2)
+    rows = [pool_row(rng, "u", [10, 11]), pool_row(rng, "w", [12])]
+    arrays = build_arrays(rows, [np.arange(40)] * 2, [0, 1], side, None, um, [[10, 11], [12]], [2, 1], -1,
+                          [True, True], 50, 40)
+    assert np.isfinite(arrays["features"]).all()
+    assert arrays["features"][..., settings.FEATURE_INDEX["um_interest_max"]].std() > 0
+
+
+def test_coarse_order_and_pick():
+    from mmrr.v3.ranker.groups import coarse_order, coarse_pick
+
+    cfg = {"coarse": "seq"}
+    seq = np.array([3, 0, 1, 2, 0])
+    assert coarse_order(cfg, 5, seq, None).tolist() == [2, 3, 0, 1, 4]
+    assert coarse_order({"coarse": "prerank"}, 3, seq, np.array([0.1, 0.9, 0.5])).tolist() == [1, 2, 0]
+    assert coarse_order({"coarse": "pool"}, 3, seq, None).tolist() == [0, 1, 2]
+    order = np.arange(300)[::-1]
+    pick, t = coarse_pick(300, 5, order, 200, 150, query_rng(1, "q"))
+    assert len(pick) == 200 and pick[t] == 5 and set(range(150, 300)) <= set(pick.tolist())
+    assert np.all(np.diff(pick) > 0)

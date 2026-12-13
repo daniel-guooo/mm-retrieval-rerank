@@ -81,7 +81,7 @@ def build_arrays(rows, picks, targets, side, behavior, user_model, histories, fu
     padded_picks = []
     for b, (row, pick) in enumerate(zip(rows, picks)):
         candidates[b, :len(pick)] = np.asarray(row["candidates"], dtype=np.int64)[pick]
-        padded_picks.append(np.concatenate([pick, np.full(width - len(pick), pick[-1])]))
+        padded_picks.append(np.concatenate([pick, np.full(width - len(pick), pick[-1] if len(pick) else 0)]))
     hist = F.pack_histories(histories, history_len)
     feats = F.candidate_features(side, behavior, user_model, side.rows(hist), side.rows(candidates),
                                  F.route_block(rows, padded_picks, lay.routes), np.asarray(full_lens), lay)
@@ -107,7 +107,7 @@ def _user_model(cfg, side, fold):
         return F.ContentUserModel(side)
     from mmrr.v3.ranker.user_signals import WS4UserModel
 
-    return WS4UserModel.load(fold, side.item_ids)
+    return WS4UserModel.load(fold, side.item_ids, cfg["user_model_artifact"])
 
 
 def train_fold(cfg: dict, fold: int, directory: str, limit: int | None = None) -> dict:
@@ -172,6 +172,158 @@ def train_fold(cfg: dict, fold: int, directory: str, limit: int | None = None) -
             "files": writer.files, "seconds": perf_counter() - start}
 
 
+def coarse_pick(n: int, target_index: int, order: np.ndarray, size: int, coarse_top: int, rng):
+    """Like ``sample_pick`` but the always-kept head comes from a coarse ``order`` (indices into the pool,
+    best first); the result is in pool order."""
+    others = order[order != target_index]
+    top, rest = others[:coarse_top], others[coarse_top:]
+    extra = rng.choice(rest, size=min(size - 1 - len(top), len(rest)), replace=False)
+    pick = np.sort(np.concatenate([[target_index], top, extra])).astype(np.int64)
+    return pick, int(np.searchsorted(pick, target_index))
+
+
+def ws5_pool_dir(cfg) -> Path:
+    root = paths.artifact_dir("WS5", cfg["pool_artifact"])
+    contracts.verify_published(root)
+    return root
+
+
+def ws5_coarse_scores(cfg, fold: int | None):
+    """Prerank scores aligned with the pool candidates (``coarse="prerank"``), else None."""
+    if cfg["coarse"] != "prerank":
+        return None
+    root = paths.artifact_dir("WS5", cfg["prerank_artifact"])
+    contracts.verify_published(root)
+    name = "val_scores.npz" if fold is None else f"fold{fold}_scores.npz"
+    with np.load(root / ("val" if fold is None else "train") / name, allow_pickle=False) as data:
+        return {k: data[k] for k in data.files}
+
+
+def coarse_order(cfg, n: int, seq_ranks: np.ndarray, pre_scores: np.ndarray | None) -> np.ndarray:
+    """Coarse order of a pool of n candidates: prerank score, else seq-route rank (unretrieved last,
+    pool order among ties), else pool order."""
+    if cfg["coarse"] == "prerank" and pre_scores is not None:
+        return np.lexsort((np.arange(n), -pre_scores[:n]))
+    if cfg["coarse"] == "seq":
+        ranks = np.where(seq_ranks[:n] > 0, seq_ranks[:n], np.iinfo(np.int32).max)
+        return np.lexsort((np.arange(n), ranks))
+    return np.arange(n)
+
+
+def ws5_train_fold(cfg: dict, fold: int, directory: str, limit: int | None = None) -> dict:
+    """Groups from WS5's cross-fitted training pool of one fold (only queries whose target is in the pool)."""
+    from mmrr.behavior import BehaviorIndex
+    from mmrr.data.loaders import read_interactions
+
+    start = perf_counter()
+    root = ws5_pool_dir(cfg)
+    pool_meta = json.loads((root / "meta.json").read_text(encoding="utf-8"))
+    lay = layout(cfg["pool"])
+    route_index = [pool_meta["routes"].index(r) if r in pool_meta["routes"] else None for r in lay.routes]
+    with np.load(root / "train" / f"fold{fold}.npz", allow_pickle=False) as data:
+        arrays = {k: data[k] for k in data.files}
+    pre = ws5_coarse_scores(cfg, fold)
+    if pre is not None and not np.array_equal(pre["query_id"], arrays["query_id"]):
+        raise contracts.ContractError("prerank scores and pool rows are not aligned")
+    queries = contracts.read_queries(paths.queries_dir() / "train.parquet")
+    last_end = queries.groupby("user")["prefix_end"].transform("max")
+    queries = queries.assign(is_last=queries["prefix_end"] == last_end).set_index("query_id")
+    n_total = len(queries[queries["fold"] == fold])
+    holdout = set(queries.loc[queries["fold"] == fold, "user"])
+    observations = dict(read_interactions("microlens", "train"))
+    store = _store()
+    behavior = BehaviorIndex((items for user, items in observations.items() if user not in holdout),
+                             frozenset(int(i) for i in store.item_ids))
+    side = F.ItemSide.from_store(store, fold, cfg["vectors"], cfg["semantic_ids"])
+    user_model = _user_model(cfg, side, fold)
+    writer = ShardWriter(Path(directory), f"train_f{fold}", cfg["shard_size"])
+    n = len(arrays["query_id"]) if not limit else min(limit, len(arrays["query_id"]))
+    C = cfg["candidates_per_group"]
+    seq = pool_meta["routes"].index("seq") if "seq" in pool_meta["routes"] else None
+    for lo in range(0, n, BATCH):
+        idx = np.arange(lo, min(lo + BATCH, n))
+        qrows = queries.loc[arrays["query_id"][idx]]
+        if (qrows["fold"] != fold).any() or (qrows["target"].to_numpy() != arrays["target"][idx]).any():
+            raise contracts.ContractError(f"pool fold {fold} rows disagree with the query table")
+        picks, targets = [], []
+        for i in idx:
+            m = int(arrays["n_candidates"][i])
+            order = coarse_order(cfg, m, arrays["route_ranks"][i, seq] if seq is not None else np.zeros(m),
+                                 None if pre is None else pre["scores"][i])
+            pick, t = coarse_pick(m, int(arrays["target_rank"][i]) - 1, order, C, cfg["coarse_top"],
+                                  query_rng(cfg["seed"], str(arrays["query_id"][i])))
+            picks.append(np.concatenate([pick, np.full(C - len(pick), -1)]))
+            targets.append(t)
+        picks = np.stack(picks)
+        safe = np.maximum(picks, 0)
+        rows_i = idx[:, None]
+        cands = np.where(picks >= 0, arrays["candidates"][rows_i, safe], -1).astype(np.int64)
+        R = len(lay.routes)
+        ranks = np.zeros((len(idx), R, C), dtype=np.float32)
+        rscores = np.zeros((len(idx), R, C), dtype=np.float32)
+        for r, src in enumerate(route_index):
+            if src is not None:
+                ranks[:, r] = arrays["route_ranks"][rows_i, src, safe]
+                rscores[:, r] = np.nan_to_num(arrays["route_scores"][rows_i, src, safe].astype(np.float32))
+        ranks[np.broadcast_to((picks < 0)[:, None, :], ranks.shape)] = 0
+        block = F.route_columns(arrays["scores"][rows_i, safe], ranks, rscores, safe.astype(np.float32))
+        hists = [list(h) for h in qrows["history"]]
+        hist = F.pack_histories(hists, cfg["history_len"])
+        feats = F.candidate_features(side, behavior, user_model, side.rows(hist), side.rows(cands), block,
+                                     qrows["full_history_len"].to_numpy(), lay)
+        feats[cands < 0] = 0.0
+        writer.add({"query_id": arrays["query_id"][idx].astype(str), "user": arrays["user"][idx].astype(str),
+                    "fold": np.full(len(idx), fold, dtype=np.int8), "history": hist, "candidates": cands,
+                    "features": feats.astype(np.float32), "target_index": np.asarray(targets, dtype=np.int16),
+                    "is_last": qrows["is_last"].to_numpy(dtype=bool),
+                    "history_len": np.asarray([min(len(h), cfg["history_len"]) for h in hists], dtype=np.int16)})
+        if (lo // BATCH) % 20 == 0:
+            print(f"ws5 fold {fold}: {lo + len(idx)}/{n} groups, {perf_counter() - start:.0f}s", flush=True)
+    writer.flush()
+    return {"split": "train", "fold": fold, "holdout_users": len(holdout), "queries": n_total, "groups": n,
+            "hit_rate": n / max(n_total, 1), "files": writer.files, "seconds": perf_counter() - start,
+            "pool_manifest_sha256": sha256(root / "MANIFEST.json")}
+
+
+def ws5_val_pool(cfg: dict, directory: str, limit: int | None = None) -> dict:
+    """Features for WS5's validation pool, all candidates (or the coarse top ``val_keep``)."""
+    from mmrr.behavior import BehaviorIndex
+    from mmrr.data.loaders import read_interactions
+
+    start = perf_counter()
+    root = ws5_pool_dir(cfg)
+    rows = list(contracts.read_rows(root / "val" / "candidates.jsonl"))[:limit or None]
+    queries = contracts.read_queries(paths.queries_dir() / "val.parquet").set_index("query_id")
+    store = _store()
+    lay = layout(cfg["pool"])
+    side = F.ItemSide.from_store(store, None, cfg["vectors"], cfg["semantic_ids"])
+    behavior = BehaviorIndex((items for _, items in read_interactions("microlens", "train")),
+                             frozenset(int(i) for i in store.item_ids))
+    user_model = _user_model(cfg, side, None)
+    width = max(len(r["candidates"]) for r in rows)
+    writer = ShardWriter(Path(directory), "val", cfg["shard_size"])
+    hits = 0
+    for lo in range(0, len(rows), BATCH):
+        chunk = rows[lo:lo + BATCH]
+        batch, picks, targets, hists, lens = [], [], [], [], []
+        for row in chunk:
+            query = queries.loc[row["query_id"]]
+            if int(query["target"]) != int(row["target"]):
+                raise contracts.ContractError(f"validation pool and queries disagree for {row['query_id']}")
+            batch.append(row)
+            picks.append(np.arange(len(row["candidates"])))
+            targets.append(-1 if row.get("target_rank") is None else row["target_rank"] - 1)
+            hists.append(list(query["history"]))
+            lens.append(int(query["full_history_len"]))
+        hits += sum(t >= 0 for t in targets)
+        writer.add(build_arrays(batch, picks, targets, side, behavior, user_model, hists, lens, -1,
+                                [True] * len(batch), cfg["history_len"], width, lay))
+    writer.flush()
+    return {"split": "val", "fold": None, "queries": len(rows), "groups": len(rows), "hits": hits,
+            "files": writer.files, "pool_manifest_sha256": sha256(root / "MANIFEST.json"),
+            "seconds": perf_counter() - start}
+
+
 def v2_val_rows(shared: Path) -> list[dict]:
     path = shared / V2_VAL_POOL
     return list(contracts.read_rows(path))
@@ -220,14 +372,14 @@ def _run(job):
     import torch
 
     torch.set_num_threads(1)
+    if cfg["pool"] == "ws5":
+        return ws5_train_fold(cfg, fold, directory, limit) if kind == "train" else ws5_val_pool(cfg, directory, limit)
     return train_fold(cfg, fold, directory, limit) if kind == "train" else val_pool(cfg, directory, limit)
 
 
 def prepare(cfg: dict, output: Path, *, folds=range(5), workers: int = 4, limit: int | None = None,
             include_val: bool = True) -> dict:
     """Write ``output/groups/`` (shards + meta.json). Restartable per job: finished jobs are skipped."""
-    if cfg["pool"] != "v2_top400":
-        raise NotImplementedError("pool 'ws5' is wired in once WS5 publishes pool_v1")
     groups = output / "groups"
     groups.mkdir(parents=True, exist_ok=True)
     done_dir = groups / ".done"
@@ -279,9 +431,7 @@ def load_groups(directory: Path, split: str, *, folds=None, verify: bool = True,
         lay = layout(meta.get("routes") or meta.get("pool") or "v2_top400")
     FEATURES = list(lay.features)
     stored = list(meta["features"])
-    unknown = sorted(set(stored) - set(FEATURES))
-    if unknown:
-        raise contracts.ContractError(f"{directory}: features {unknown} are unknown to this code")
+    meta["dropped_features"] = sorted(set(stored) - set(FEATURES))
     meta["missing_features"] = [name for name in FEATURES if name not in stored]
     names = [n for n in meta["files"] if n.startswith(f"shard_{split}")]
     if folds is not None and split == "train":
@@ -299,6 +449,7 @@ def load_groups(directory: Path, split: str, *, folds=None, verify: bool = True,
         old = data["features"]
         data["features"] = np.zeros((*old.shape[:2], len(FEATURES)), dtype=np.float32)
         for i, name in enumerate(stored):
-            data["features"][..., FEATURES.index(name)] = old[..., i]
+            if name in FEATURES:
+                data["features"][..., FEATURES.index(name)] = old[..., i]
     meta["features"], meta["groups"], meta["routes"] = FEATURES, lay.groups, list(lay.routes)
     return meta, data

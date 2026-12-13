@@ -184,7 +184,7 @@ def fit(cfg: dict, groups_dir: Path, output: Path, *, max_epochs_now: int | None
     if cfg["model"]["item_id"] == "user_model":
         from mmrr.v3.ranker.user_signals import id_initialisation
 
-        id_init = id_initialisation(item_ids)
+        id_init = id_initialisation(item_ids, cfg["user_model_artifact"])
     torch.manual_seed(cfg["seed"])
     model = build_model(cfg, len(item_ids) + F.ROW_OFFSET, content if cfg["model"]["content_input"] else None,
                         mean, std, id_init, meta)
@@ -267,6 +267,7 @@ def load_checkpoint(path: Path) -> tuple[RankerNet, dict]:
     n_rows = len(blob["item_ids"]) + F.ROW_OFFSET
     model = RankerNet(n_rows=n_rows, content=None if content is None else content[None], mean=blob["mean"],
                       std=blob["std"], groups=blob["groups"], features=blob["features"], **cfg["model"])
+    blob.setdefault("routes", ["clip", "covisit", "transition"])
     state = dict(blob["state"])
     if content is not None:
         state["content"] = content[None]

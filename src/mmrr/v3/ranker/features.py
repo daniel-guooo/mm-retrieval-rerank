@@ -127,30 +127,47 @@ class ContentUserModel:
         return scores, None
 
 
-def route_block(rows, picks, routes=V2.routes) -> np.ndarray:
-    """(B, C, 4 + 3 * len(routes)) route features from pool rows; picks[b] = indices into row b's candidates.
+def route_names(routes) -> list[str]:
+    return ["pool_score", "pool_rank_log", "routes_hit", "best_rank_log",
+            *[f"{route}_{part}" for route in routes for part in ("rank_log", "score", "hit")]]
 
-    Columns: pool score, log pool position, number of routes that retrieved the item, best log route rank,
-    then (log rank, score, retrieved) for every route. Missing routes count as not retrieved."""
-    out = np.zeros((len(rows), len(picks[0]), 4 + 3 * len(routes)), dtype=np.float32)
+
+def route_columns(scores, ranks, route_scores, positions) -> np.ndarray:
+    """(B, C, 4 + 3R) from arrays: scores (B, C) pool score, ranks / route_scores (B, R, C) with
+    rank 0 = not retrieved, positions (B, C) 0-based position in the pool. Columns as ``route_names``."""
+    B, R, C = ranks.shape
+    out = np.zeros((B, C, 4 + 3 * R), dtype=np.float32)
+    out[:, :, 0] = scores * 100.0
+    out[:, :, 1] = np.log1p(positions + 1.0)
+    hit = ranks > 0
+    rank = np.where(hit, ranks, MISSING_RANK).astype(np.float32)
+    out[:, :, 4::3] = np.log1p(rank).transpose(0, 2, 1)
+    out[:, :, 5::3] = np.where(hit, np.nan_to_num(route_scores.astype(np.float32)), 0.0).transpose(0, 2, 1)
+    out[:, :, 6::3] = hit.transpose(0, 2, 1)
+    out[:, :, 2] = hit.sum(axis=1)
+    out[:, :, 3] = np.log1p(rank.min(axis=1)) if R else np.log1p(MISSING_RANK)
+    return out
+
+
+def route_block(rows, picks, routes=V2.routes) -> np.ndarray:
+    """Route columns (``route_names``) from candidate-row dicts; picks[b] = indices into row b's candidates.
+    Missing routes count as not retrieved."""
+    B, C, R = len(rows), len(picks[0]), len(routes)
+    scores = np.zeros((B, C), dtype=np.float32)
+    ranks = np.zeros((B, R, C), dtype=np.float32)
+    rscores = np.zeros((B, R, C), dtype=np.float32)
+    positions = np.zeros((B, C), dtype=np.float32)
     for b, (row, pick) in enumerate(zip(rows, picks)):
         pick = np.asarray(pick)
         n = len(row["candidates"])
-        out[b, :, 0] = np.asarray(row.get("scores") or [0.0] * n, dtype=np.float32)[pick] * 100.0
-        out[b, :, 1] = np.log1p(pick + 1.0)
-        best = np.full(len(pick), float(MISSING_RANK), dtype=np.float32)
+        scores[b] = np.asarray(row.get("scores") or [0.0] * n, dtype=np.float32)[pick]
+        positions[b] = pick
         for r, route in enumerate(routes):
-            ranks = (row.get("route_ranks") or {}).get(route) or [None] * n
-            scores = (row.get("route_scores") or {}).get(route) or [None] * n
-            rank = np.array([MISSING_RANK if ranks[j] is None else ranks[j] for j in pick], dtype=np.float32)
-            score = np.array([0.0 if scores[j] is None else scores[j] for j in pick], dtype=np.float32)
-            out[b, :, 4 + 3 * r] = np.log1p(rank)
-            out[b, :, 5 + 3 * r] = score
-            out[b, :, 6 + 3 * r] = rank < MISSING_RANK
-            best = np.minimum(best, rank)
-        out[b, :, 2] = out[b, :, 6::3].sum(axis=1)
-        out[b, :, 3] = np.log1p(best)
-    return out
+            rr = (row.get("route_ranks") or {}).get(route) or [None] * n
+            rs = (row.get("route_scores") or {}).get(route) or [None] * n
+            ranks[b, r] = [0 if rr[j] is None else rr[j] for j in pick]
+            rscores[b, r] = [0.0 if rs[j] is None else rs[j] for j in pick]
+    return route_columns(scores, ranks, rscores, positions)
 
 
 def candidate_features(side: ItemSide, behavior, user_model, history_rows: np.ndarray,
@@ -164,7 +181,9 @@ def candidate_features(side: ItemSide, behavior, user_model, history_rows: np.nd
     B, C = cand_rows.shape
     out = np.zeros((B, C, len(layout.features)), dtype=np.float32)
     f = layout.index
-    out[:, :, :routes.shape[2]] = routes
+    for i, name in enumerate(route_names(layout.routes)):
+        if name in f:
+            out[:, :, f[name]] = routes[:, :, i]
     mask = history_rows > UNKNOWN
     n_hist = np.maximum(mask.sum(axis=1), 1)
 

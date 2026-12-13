@@ -21,15 +21,16 @@ TRAINING_SCHEMA = {
     "data": str, "data_fraction": float, "threads": int,
 }
 SCHEMA = {
-    "pool": str, "pool_k": int, "pool_history_len": int, "history_len": int,
+    "pool": str, "pool_artifact": str, "coarse": str, "prerank_artifact": str, "pool_k": int, "pool_history_len": int, "history_len": int,
     "candidates_per_group": int, "coarse_top": int, "shard_size": int,
-    "user_model": str, "vectors": str, "semantic_ids": str,
+    "user_model": str, "user_model_artifact": str, "vectors": str, "semantic_ids": str,
     "model": MODEL_SCHEMA, "loss": str, "hardness_alpha": float, "false_negative_cos": float,
     "sampling_correction": bool,
     "training": TRAINING_SCHEMA, "seed": int, "seeds": [int],
 }
 
 POOLS = ("v2_top400", "ws5")
+COARSE = ("pool", "seq", "prerank")
 USER_MODELS = ("content", "ws4")
 ARCHS = ("rankmixer", "concat")
 ITEM_ID = ("none", "random", "user_model")
@@ -61,12 +62,34 @@ class Layout:
 
 
 def layout(pool_or_routes) -> Layout:
+    """V2 pools are scored whole, so the position in the pool is a usable feature; WS5 pools reach the
+    ranker after the coarse ranker cut them to 200, where the position is no longer the pool position,
+    so they carry only list-independent route columns."""
     routes = tuple(POOL_ROUTES[pool_or_routes]) if isinstance(pool_or_routes, str) else tuple(pool_or_routes)
-    route_group = ["pool_score", "pool_rank_log", "routes_hit", "best_rank_log",
+    position = ["pool_rank_log"] if routes == POOL_ROUTES["v2_top400"] else []
+    route_group = ["pool_score", *position, "routes_hit", "best_rank_log",
                    *[f"{route}_{part}" for route in routes for part in ROUTE_PARTS]]
     groups = {"route": route_group, **{k: list(v) for k, v in BASE_GROUPS.items()}}
     features = tuple(name for names in groups.values() for name in names)
     return Layout(routes, groups, features, {name: i for i, name in enumerate(features)})
+
+
+def from_checkpoint(blob: dict) -> Layout:
+    """The layout a checkpoint was trained with (its own feature order)."""
+    features = tuple(blob["features"])
+    return Layout(tuple(blob.get("routes") or POOL_ROUTES["v2_top400"]), dict(blob["groups"]), features,
+                  {name: i for i, name in enumerate(features)})
+
+
+def select(features, source: Layout, target: Layout):
+    """Re-order the last axis of ``features`` from ``source`` to ``target`` order; absent columns are zero."""
+    import numpy as np
+
+    out = np.zeros((*features.shape[:-1], len(target.features)), dtype=features.dtype)
+    for name, i in target.index.items():
+        if name in source.index:
+            out[..., i] = features[..., source.index[name]]
+    return out
 
 
 V2 = layout("v2_top400")
@@ -99,6 +122,8 @@ def check(cfg: dict) -> None:
     m, t = cfg["model"], cfg["training"]
     if cfg["pool"] not in POOLS or cfg["user_model"] not in USER_MODELS:
         raise ValueError(f"pool must be one of {POOLS}, user_model one of {USER_MODELS}")
+    if cfg["coarse"] not in COARSE:
+        raise ValueError(f"coarse must be one of {COARSE}")
     if m["arch"] not in ARCHS or m["item_id"] not in ITEM_ID or t["data"] not in DATA:
         raise ValueError("unknown arch, item_id or training.data")
     if not 1 <= cfg["coarse_top"] < cfg["candidates_per_group"] <= cfg["pool_k"]:

@@ -15,7 +15,7 @@ from mmrr.v3 import contracts, paths
 from mmrr.v3.eval import metrics
 from mmrr.v3.ranker import features as F
 from mmrr.v3.ranker.groups import V2_VAL_POOL, build_arrays
-from mmrr.v3.ranker.settings import layout
+from mmrr.v3.ranker.settings import from_checkpoint, layout, select
 from mmrr.v3.ranker.train import Tensors, load_checkpoint, predict, ranks_with_ties, to_rows
 
 POOL_BUCKETS = ((1, 10), (11, 50), (51, 100), (101, 200), (201, 400))
@@ -36,9 +36,8 @@ class RankerScorer:
 
         self.model, blob = load_checkpoint(Path(checkpoint))
         self.config = blob["config"]
-        self.layout = layout(blob["routes"])
-        if list(self.layout.features) != list(blob["features"]):
-            raise contracts.ContractError("checkpoint feature layout differs from this code")
+        self.model_layout = from_checkpoint(blob)
+        self.layout = layout(self.model_layout.routes)  # features are computed in the code's layout ...
         store = store or ItemStore.published()
         if not np.array_equal(store.item_ids, blob["item_ids"].numpy()):
             raise contracts.ContractError("ranker checkpoint and item store use different item ids")
@@ -78,9 +77,10 @@ class RankerScorer:
                                   self.behavior, self.user_model, [r["history"] for r in batch],
                                   [len(r["history"]) for r in batch], -1, [True] * len(batch),
                                   self.config["history_len"], width, self.layout)
+            feats = select(arrays["features"], self.layout, self.model_layout)  # ... and fed in the model's order
             logits = self.model(torch.from_numpy(to_rows(self.side.item_ids, arrays["history"])),
                                 torch.from_numpy(to_rows(self.side.item_ids, arrays["candidates"])),
-                                torch.from_numpy(arrays["features"]), torch.zeros(len(batch), dtype=torch.long))
+                                torch.from_numpy(feats), torch.zeros(len(batch), dtype=torch.long))
             for i, scores in zip(index, logits.numpy()):
                 out[i] = scores
         return out
@@ -90,6 +90,7 @@ class RankerScorer:
 
 
 def v2_din_ranks() -> dict:
+    """Frozen V2 validation ranks (three-route Top-400 + DIN), keyed by user."""
     return metrics.v2_reference_ranks("val")
 
 
@@ -119,52 +120,97 @@ def decomposition(rows: list[dict], ours: dict, v2: dict, routes=layout("v2_top4
     return {"totals": dict(totals), **{k: {g: dict(c) for g, c in sorted(v.items())} for k, v in table.items()}}
 
 
-def export_validation(model_path: Path, groups_dir: Path, output: Path, *, benchmark: int = 200,
-                      threads: int = 4, log=print) -> dict:
-    """Score the fixed validation pool from prepared groups; write scores.jsonl, ranks.jsonl, metrics.json."""
-    from mmrr.v3.ranker.groups import load_groups
+def validation_rows(cfg: dict) -> list[dict]:
+    if cfg["pool"] == "ws5":
+        from mmrr.v3.ranker.groups import ws5_pool_dir
 
-    torch.set_num_threads(threads)
-    model, blob = load_checkpoint(model_path)
-    meta, data = load_groups(groups_dir, "val", lay=layout(blob["routes"]))
-    item_ids = blob["item_ids"].numpy()
-    val = Tensors(data, item_ids, None, 1.0, table=0)
-    logits = predict(model, val)
-    target = data["target_index"].astype(np.int64)
-    ranks = ranks_with_ties(logits, data["candidates"], target)
-    pool_rows = list(contracts.read_rows(paths.shared_root() / V2_VAL_POOL))
-    by_user = {str(r["user"]): r for r in pool_rows}
-    output.mkdir(parents=True, exist_ok=True)
+        return list(contracts.read_rows(ws5_pool_dir(cfg) / "val" / "candidates.jsonl"))
+    return list(contracts.read_rows(paths.shared_root() / V2_VAL_POOL))
 
-    def score_rows():
-        for b, qid in enumerate(data["query_id"]):
-            pool = by_user[str(data["user"][b])]
-            valid = data["candidates"][b] >= 0
-            row = {"query_id": str(qid), "user": str(data["user"][b]), "target": int(pool["target"]),
-                   "candidates": [int(i) for i in data["candidates"][b][valid]],
-                   "scores": [round(float(s), 6) for s in logits[b][valid]],
-                   "pool_version": "v2_top400", "target_rank": ranks[b]}
-            yield row
 
-    contracts.write_rows(output / "scores.jsonl", score_rows(), contracts.validate_score_row)
-    retrieval = [None if t < 0 else int(t) + 1 for t in target]
-    rank_rows = [{"query_id": str(q), "user": str(u), "target": int(by_user[str(u)]["target"]), "rank": r,
-                  "retrieval_rank": rr} for q, u, r, rr in zip(data["query_id"], data["user"], ranks, retrieval)]
-    contracts.write_rows(output / "ranks.jsonl", rank_rows, contracts.validate_rank_row)
+def coarse_keep(cfg: dict, rows: list[dict], width: int, keep: int) -> np.ndarray:
+    """(n, width) mask of the candidates the coarse stage would pass on (top ``keep``)."""
+    from mmrr.v3.ranker.groups import coarse_order, ws5_coarse_scores
+
+    pre = ws5_coarse_scores(cfg, None)
+    if pre is not None:
+        pre_by_query = {str(q): s for q, s in zip(pre["query_id"], pre["scores"])}
+    mask = np.zeros((len(rows), width), dtype=bool)
+    for b, row in enumerate(rows):
+        n = len(row["candidates"])
+        seq = np.array([0 if r is None else r for r in (row.get("route_ranks") or {}).get("seq") or [0] * n])
+        order = coarse_order(cfg, n, seq, None if pre is None else pre_by_query.get(row["query_id"]))
+        mask[b, order[:keep]] = True
+    return mask
+
+
+def summarise_ranks(data, ranks, retrieval, by_user, routes, v2) -> dict:
     summary = metrics.summarize(ranks, retrieval)
     hit_ranks = [r for r, rr in zip(ranks, retrieval) if rr is not None]
     summary.update({"cond_HR@10": metrics.hr(hit_ranks, 10), "cond_NDCG@10": metrics.ndcg(hit_ranks, 10),
                     "n_queries": len(ranks), "n_pool_hits": len(hit_ranks)})
     ours = {str(u): r for u, r in zip(data["user"], ranks)}
-    v2 = v2_din_ranks()
-    compare = {m: metrics.paired_bootstrap(v2, ours, m) for m in ("HR@10", "NDCG@10", "HR@3")}
     v2_hits = [v2[str(u)] for u, rr in zip(data["user"], retrieval) if rr is not None]
-    report = {"metrics": summary, "v2_din": {"HR@10": metrics.hr(list(v2.values()), 10),
-                                             "NDCG@10": metrics.ndcg(list(v2.values()), 10),
-                                             "cond_HR@10": metrics.hr(v2_hits, 10)},
-              "paired_vs_v2_din": compare, "decomposition": decomposition(pool_rows, ours, v2),
-              "groups_meta_sha256": contracts.sha256(groups_dir / "meta.json"),
-              "model_sha256": contracts.sha256(model_path)}
+    return {"metrics": summary,
+            "v2_frozen": {"HR@10": metrics.hr(list(v2.values()), 10), "NDCG@10": metrics.ndcg(list(v2.values()), 10),
+                          "cond_HR@10_same_targets": metrics.hr(v2_hits, 10)},
+            "paired_vs_v2": {m: metrics.paired_bootstrap(v2, ours, m) for m in ("HR@10", "NDCG@10", "HR@3")},
+            "decomposition": decomposition(list(by_user.values()), ours, v2, routes)}
+
+
+def export_validation(model_path: Path, groups_dir: Path, output: Path, *, benchmark: int = 200,
+                      threads: int = 4, keep: int | None = None, log=print) -> dict:
+    """Score the fixed validation pool from prepared groups; write scores.jsonl, ranks.jsonl, metrics.json.
+
+    V2 pool: the ranker scores all 400 candidates, compared with V2 DIN on the same pool.
+    WS5 pool: also reported on the coarse top ``keep`` (prerank, else seq order), which is what the
+    ranker sees in the V3 chain; that view is the one written to scores.jsonl / ranks.jsonl."""
+    from mmrr.v3.ranker.groups import load_groups
+
+    torch.set_num_threads(threads)
+    model, blob = load_checkpoint(model_path)
+    cfg = blob["config"]
+    lay = from_checkpoint(blob)
+    meta, data = load_groups(groups_dir, "val", lay=lay)
+    val = Tensors(data, blob["item_ids"].numpy(), None, 1.0, table=0)
+    logits = predict(model, val)
+    target = data["target_index"].astype(np.int64)
+    pool_rows = validation_rows(cfg)
+    by_user = {str(r["user"]): r for r in pool_rows}
+    rows = [by_user[str(u)] for u in data["user"]]
+    v2 = v2_din_ranks()
+    retrieval_full = [None if t < 0 else int(t) + 1 for t in target]
+    report = {"pool": cfg["pool"], "full_pool": summarise_ranks(
+        data, ranks_with_ties(logits, data["candidates"], target), retrieval_full, by_user, lay.routes, v2)}
+    view = "full_pool"
+    if keep and cfg["pool"] == "ws5":
+        mask = coarse_keep(cfg, rows, logits.shape[1], keep)
+        logits = np.where(mask, logits, -np.inf)
+        target = np.where((target >= 0) & mask[np.arange(len(target)), np.maximum(target, 0)], target, -1)
+        retrieval = [None if t < 0 else int(t) + 1 for t in target]
+        view = f"coarse_top{keep}"
+        report[view] = summarise_ranks(data, ranks_with_ties(logits, data["candidates"], target), retrieval,
+                                       by_user, lay.routes, v2)
+    ranks = ranks_with_ties(logits, data["candidates"], target)
+    output.mkdir(parents=True, exist_ok=True)
+
+    def score_rows():
+        for b, qid in enumerate(data["query_id"]):
+            valid = (data["candidates"][b] >= 0) & np.isfinite(logits[b])
+            yield {"query_id": str(qid), "user": str(data["user"][b]), "target": int(rows[b]["target"]),
+                   "candidates": [int(i) for i in data["candidates"][b][valid]],
+                   "scores": [round(float(s), 6) for s in logits[b][valid]],
+                   "pool_version": cfg["pool"] if cfg["pool"] != "ws5" else cfg["pool_artifact"],
+                   "target_rank": ranks[b]}
+
+    contracts.write_rows(output / "scores.jsonl", score_rows(), contracts.validate_score_row)
+    retrieval = [None if t < 0 else int(t) + 1 for t in target]
+    rank_rows = [{"query_id": str(q), "user": str(u), "target": int(r["target"]), "rank": k, "retrieval_rank": rr}
+                 for q, u, r, k, rr in zip(data["query_id"], data["user"], rows, ranks, retrieval)]
+    contracts.write_rows(output / "ranks.jsonl", rank_rows, contracts.validate_rank_row)
+    report.update({"view": view, **report[view],
+                   "groups_meta_sha256": contracts.sha256(groups_dir / "meta.json"),
+                   "model_sha256": contracts.sha256(model_path)})
     if benchmark:
         report["latency"] = benchmark_latency(model_path, pool_rows, benchmark, log=log)
     contracts.save_json(output / "metrics.json", report)
@@ -215,8 +261,8 @@ def run_record(run_id: str, report: dict, cfg: dict, artifact_dir: str, seed: in
                         "p95_ms": (report.get("latency") or {}).get("p95_ms")},
             "config_sha256": report.get("config_sha256") or "", "artifact_dir": artifact_dir,
             "pool": cfg["pool"], "user_model": cfg["user_model"],
-            "paired_vs_v2_din": {k: {f: v[f] for f in ("diff", "ci_low", "ci_high")}
-                                 for k, v in report["paired_vs_v2_din"].items()}}
+            "paired_vs_v2": {k: {f: v[f] for f in ("diff", "ci_low", "ci_high")}
+                             for k, v in report["paired_vs_v2"].items()}}
 
 
 def factory(spec: dict, context=None) -> RankerScorer:

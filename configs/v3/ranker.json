@@ -2,6 +2,9 @@
   "_owner": "WS6",
   "_note": "Design doc section 8. pool=v2_top400 is the stand-in until WS5 pool_v1; user_model=content is the stand-in until WS4.",
   "pool": "v2_top400",
+  "pool_artifact": "pool_v1",
+  "coarse": "seq",
+  "prerank_artifact": "prerank_v1",
   "pool_k": 400,
   "pool_history_len": 5,
   "history_len": 50,
@@ -9,6 +12,7 @@
   "coarse_top": 150,
   "shard_size": 8192,
   "user_model": "content",
+  "user_model_artifact": "user_model_idclip_v1_s2025",
   "vectors": "aligned_v1",
   "semantic_ids": "aligned_v1",
   "model": {
