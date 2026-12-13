@@ -77,6 +77,8 @@ WS6_DEVICE=cpu WS6_NO_SHUTDOWN=1 WS6_SEEDS=2026 \
   WS6_RESULTS_DIR=/mnt/project-files/v3/aws_results/ws6/s2026 bash scripts/v3/run_ws6.sh
 ```
 
+设了 `WS6_RESULTS_DIR` 时，tar 按 400 MB 分块拷过去（共享项目目录拒收约 500 MB 以上的单个文件，一个种子的 tar 约 550 MB），附 `.parts.sha256` 并在目标目录校验；还原：`cat ws6_results_s2026.tar.part* > ws6_results_s2026.tar && sha256sum -c ws6_results_s2026.tar.sha256`。
+
 环境变量、输入目录和时长见脚本头部注释。消融：`WS6_ABLATIONS=1 WS6_ABLATION_FRACTION=0.2`（只在第一个种子上做）。
 
 ## 产物
