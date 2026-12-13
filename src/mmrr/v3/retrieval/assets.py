@@ -24,21 +24,58 @@ class ItemFeatures:
     train_freq: np.ndarray          # (N,)
     fold: int | None
     clip: np.ndarray | None = None  # (N, 512) raw CLIP fusion vectors (ablation route only)
+    sources: dict = field(default_factory=dict)   # extra item vectors for the cold route, by name
+
+    def source(self, name: str) -> np.ndarray:
+        """Named (N, d) L2-normalised vectors: the fold's aligned vectors or a loaded extra source."""
+        if name in (None, "aligned", "aligned_v1"):
+            return self.vectors
+        if name not in self.sources:
+            raise KeyError(f"item source {name!r} not loaded (load_item_features(sources=...))")
+        return self.sources[name]
+
+
+CLIP_SOURCES = ("text_clip", "cover_clip", "fusion_clip")
+
+
+def hashtag_vectors(bow) -> np.ndarray:
+    """Dense tf-idf rows of the hashtag bag of words (column 0 = UNK dropped), L2-normalised."""
+    matrix = bow[:, 1:].astype(np.float32).toarray()
+    df = matrix.sum(axis=0)
+    idf = np.log((1 + len(matrix)) / (1 + df)) + 1
+    matrix *= idf[None, :]
+    norm = np.linalg.norm(matrix, axis=1, keepdims=True)
+    return np.divide(matrix, norm, out=np.zeros_like(matrix), where=norm > 0)
 
 
 def load_item_features(fold: int | None, vectors: str = "aligned_v1", semantic_ids: str = "aligned_v1",
-                       with_clip: bool = False, shared_root: Path | None = None) -> ItemFeatures:
-    """Read WS3's published artifacts (``ItemStore.published()`` when available)."""
+                       with_clip: bool = False, shared_root: Path | None = None,
+                       sources: tuple[str, ...] = ()) -> ItemFeatures:
+    """Read WS3's published artifacts through ``ItemStore.published()``.
+
+    ``sources`` adds cold-route similarity inputs: ``text_clip`` / ``cover_clip`` / ``fusion_clip`` (raw CLIP,
+    no behaviour, no folds) and ``hashtags`` (tf-idf hashtag vectors).
+    """
     try:
         from mmrr.v3.items.store import ItemStore
-    except ImportError:  # WS3 code not merged yet: read the published directories directly
+    except ImportError:  # WS3 code not merged: read the published directories directly
         ItemStore = None
-    if ItemStore is not None:
-        store = ItemStore.published(shared_root)
-        clip = store.vectors("fusion_clip") if with_clip else None
-        return ItemFeatures(store.item_ids, store.vectors(vectors, fold), store.semantic_ids(semantic_ids, fold),
-                            store.train_freq(fold), fold, clip)
-    return _load_direct(fold, with_clip, shared_root)
+    if ItemStore is None:
+        return _load_direct(fold, with_clip, shared_root)
+    store = ItemStore.published(shared_root)
+    clip = store.vectors("fusion_clip") if with_clip else None
+    extra = {}
+    for name in sources:
+        if name in (None, "aligned", "aligned_v1"):
+            continue
+        if name in CLIP_SOURCES:
+            extra[name] = store.vectors(name)
+        elif name == "hashtags":
+            extra[name] = hashtag_vectors(store.hashtag_bow())
+        else:
+            raise KeyError(f"unknown item source {name!r}")
+    return ItemFeatures(store.item_ids, store.vectors(vectors, fold), store.semantic_ids(semantic_ids, fold),
+                        store.train_freq(fold), fold, clip, extra)
 
 
 def _load_direct(fold, with_clip, shared_root) -> ItemFeatures:

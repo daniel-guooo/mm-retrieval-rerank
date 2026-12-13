@@ -23,7 +23,7 @@ def build_routes(cfg: Mapping) -> dict:
         "multi": lambda: MultiRoute(cfg["multi_per_interest"]),
         "cf": lambda: CFRoute(cf["recent"], cf["decay"], cf["weights"], cf["depth"], cfg["rrf_constant"]),
         "cluster": lambda: ClusterRoute(cl["level"], cl["seq_window"], cl["deficit_ratio"], cl["max_clusters"]),
-        "cold": lambda: ColdRoute(co["max_freq"], co["w_max"], co["w_last"], co["history"]),
+        "cold": lambda: ColdRoute(co["max_freq"], co["w_max"], co["w_last"], co["history"], co["sources"]),
         "explore": lambda: ExploreRoute(ex["max_freq"], ex["level"]),
         "clip": lambda: ClipRoute(),
         "two_tower": lambda: TwoTowerRoute(),

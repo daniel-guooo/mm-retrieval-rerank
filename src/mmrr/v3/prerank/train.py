@@ -88,7 +88,7 @@ def fit(train: Sequence[PoolArrays], cfg: dict, val: PoolArrays | None = None, t
             total += float(loss.detach()) * len(batch)
             count += len(batch)
         entry = {"epoch": epoch + 1, "loss": total / max(count, 1), "n_queries": int(count),
-                 "seconds": perf_counter() - start, "dot_scale": float(model.log_scale.exp())}
+                 "seconds": perf_counter() - start, "dot_scale": float(model.log_scale.detach().exp())}
         if val is not None:
             entry["val_recall"] = recall_at(score_arrays(model, val), val.target_index, (50, 100, 200))
         history.append(entry)

@@ -29,7 +29,8 @@ def user_model_path(cfg: dict, override: str | None = None) -> Path:
 def load_assets(cfg: dict, fold: int | None, model_path: Path, sequences=None, assignment=None,
                 tower_path: Path | None = None) -> FoldAssets:
     with_clip = "clip" in cfg["quotas"]
-    items = load_item_features(fold, cfg["item_vectors"], cfg["semantic_ids"], with_clip=with_clip)
+    sources = tuple(name for name, w in cfg["cold"]["sources"].items() if w)
+    items = load_item_features(fold, cfg["item_vectors"], cfg["semantic_ids"], with_clip=with_clip, sources=sources)
     sequences = sequences if sequences is not None else train_sequences()
     graph = build_graph(items.item_ids, sequences, fold, assignment)
     backend = load_user_backend(cfg["user_model"]["kind"], model_path, fold, items.codes[:, 0],

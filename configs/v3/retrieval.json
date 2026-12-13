@@ -12,6 +12,6 @@
   "semantic_ids": "aligned_v1",
   "cf": {"recent": 5, "decay": 0.8, "weights": {"covisit": 1, "transition": 2}, "depth": 2.0},
   "cluster": {"level": 0, "seq_window": 300, "deficit_ratio": 0.5, "max_clusters": 8},
-  "cold": {"max_freq": 10, "w_max": 0.75, "w_last": 0.25, "history": 50},
+  "cold": {"max_freq": 10, "w_max": 0.75, "w_last": 0.25, "history": 50, "sources": {"aligned_v1": 1.0}},
   "explore": {"max_freq": 5, "level": 0}
 }

@@ -22,7 +22,7 @@ SCHEMA = {
     "semantic_ids": str,
     "cf": {"recent": int, "decay": float, "weights": {"covisit": float, "transition": float}, "depth": float},
     "cluster": {"level": int, "seq_window": int, "deficit_ratio": float, "max_clusters": int},
-    "cold": {"max_freq": int, "w_max": float, "w_last": float, "history": int},
+    "cold": {"max_freq": int, "w_max": float, "w_last": float, "history": int, "sources": dict},
     "explore": {"max_freq": int, "level": int},
 }
 
