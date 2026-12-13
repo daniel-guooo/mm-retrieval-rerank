@@ -6,7 +6,7 @@ Paper | Interactive Demo (Coming Soon) | [Models](https://github.com/daniel-guoo
 
 ## V3
 
-V3 参照抖音、快手、YouTube 的多级漏斗重写了整条链路：行为对齐的多模态物品表示和语义 ID，全量 softmax 训练的序列用户模型，六路召回与配额合并，从精排蒸馏的粗排，目标注意力 + RankMixer 精排，以及 MMR 和探索位的列表规则，任何一级失败都会退回下一级（最后退回 V2）。V3_RESULT_PLACEHOLDER
+V3 参照抖音、快手、YouTube 的多级漏斗重写了整条链路：行为对齐的多模态物品表示和语义 ID，全量 softmax 训练的序列用户模型，六路召回与配额合并，从精排蒸馏的粗排，目标注意力 + RankMixer 精排，以及 MMR 和探索位的列表规则，任何一级失败都会退回下一级（最后退回 V2）。冻结后在测试集上只评了一次：V3 主线 HR@10 13.46%、NDCG@10 0.08096，V2 冻结版为 11.64%、0.07199（HR@10 +1.82 个点 [+1.10, +2.50]，NDCG@10 +0.0090 [+0.0050, +0.0128]），三个种子在验证集和测试集上都显著；单线程端到端 P95 22.3 ms，与同机测量的 V2 冻结版（22.8 ms）相当。代价是推荐更集中：验证集前十覆盖率 37.8%，V2 为 44.2%。
 
 [V3 最终报告](reports/v3/final.md) · [设计文档](https://claude.ai/artifact/9uvbddZkqTkRSWWM5xYXR7) · [冻结记录](reports/v3/frozen_v3.json) · [服务与降级链](docs/v3_serving.md) · [排行榜](reports/v3/leaderboard.csv)
 
