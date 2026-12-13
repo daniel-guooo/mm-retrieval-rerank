@@ -20,7 +20,7 @@ OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
   python scripts/pipeline.py v3-benchmark --v2-baseline --output <bench.json>
 
 # 正式运行：写运行记录、发布产物（名字不能重复）
-python scripts/pipeline.py v3-slate --serve --sweep --record --benchmark <bench.json> --publish slate_v3
+python scripts/pipeline.py v3-slate --serve --sweep --record --benchmark <bench.json> --publish <新产物名>
 python scripts/pipeline.py v3-leaderboard
 ```
 
