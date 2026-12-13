@@ -263,3 +263,32 @@ def test_bench_bundle_ships_only_served_files():
     assert not skip("artifacts/ws5/prerank_v2_s2025", "model_full.pt")
     assert not skip("artifacts/ws6/ranker_v2_s2025", "MANIFEST.json")     # verified as a whole when loaded
     assert not skip("artifacts/ws3/vectors_aligned", "fold3/vectors.npy")
+
+
+def test_grouped_splits_by_history_length_and_target_frequency():
+    import numpy as np
+    import pandas as pd
+
+    class FakeItems:
+        ids = np.array([1, 2, 3])
+        train = np.array([0, 5, 500, 0])
+
+        def rows(self, items):
+            items = np.asarray(items)
+            return np.array([int(np.searchsorted(self.ids, i)) if i in self.ids else 3 for i in items])
+
+        def freq(self, rows):
+            return self.train[rows]
+
+    table = pd.DataFrame({"query_id": ["a", "b", "c"], "history": [[1] * 4, [1] * 7, [1] * 20],
+                          "target": [1, 2, 3]})
+    a = evaluate.SystemResult("a", "x", None, {"a": 1, "b": None, "c": 12}, {})
+    b = evaluate.SystemResult("b", "x", None, {"a": None}, {})
+    out = evaluate.grouped([a, b], table, FakeItems())
+    assert out["history_len"]["4"]["n"] == 1 and out["history_len"]["4"]["a"]["HR@10"] == 1.0
+    assert "b" in out["history_len"]["4"] and "b" not in out["history_len"]["6-10"]
+    assert out["history_len"]["5"]["n"] == 0
+    assert out["target_train_freq"]["0"]["n"] == 1
+    assert out["target_train_freq"]["1-10"]["a"]["HR@10"] == 0.0
+    assert out["target_train_freq"][">100"]["a"]["HR@10"] == 0.0
+    assert sum(g["n"] for g in out["history_len"].values()) == 3

@@ -82,13 +82,15 @@ def run(args):
             per_seed.append({"seed": control["seed"], "name": system.name, "metrics": system.metrics,
                              "paired": comparison["vs_reference"][system.name], "p95_ms": None})
     decision = evaluate.decide(per_seed, cfg["decision"])
+    items, _ = evaluate._slate_items()
+    groups = evaluate.grouped(systems, evaluate.query_table(split, limit=args.limit), items)
     summary = {**contracts.provenance(), "split": split, "frozen_sha256": frozen["sha256"], "rehearsal": rehearse,
                "limit": args.limit, "mainline": mainline,
                "systems": {s.name: {"kind": s.kind, "seed": s.seed, "metrics": s.metrics,
                                     "fallbacks": s.info.get("fallbacks"),
                                     "fallback_levels": s.info.get("fallback_levels"),
                                     "model_versions": s.info.get("model_versions")} for s in systems},
-               "comparison": comparison, "per_seed": per_seed, "decision": decision,
+               "comparison": comparison, "groups": groups, "per_seed": per_seed, "decision": decision,
                "note": "latency is not part of this run: see the frozen benchmark (v3-benchmark --v2-baseline)"}
     evaluate.write_summary(output / "summary.json", summary)
     print(json.dumps({"decision": decision,

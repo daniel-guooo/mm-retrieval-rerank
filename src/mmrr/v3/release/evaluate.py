@@ -183,6 +183,37 @@ def evaluate_v2(name: str, split: str, table, *, allow_test: bool = False) -> Sy
     return SystemResult(name, "v2_reference", None, ranks, accuracy(ranks), {}, users, targets)
 
 
+HISTORY_BUCKETS = (("4", 4, 4), ("5", 5, 5), ("6-10", 6, 10), (">10", 11, None))
+FREQ_BUCKETS = (("0", 0, 0), ("1-10", 1, 10), ("11-100", 11, 100), (">100", 101, None))
+
+
+def _bucket(value: int, buckets) -> str:
+    for name, lo, hi in buckets:
+        if value >= lo and (hi is None or value <= hi):
+            return name
+    return "other"
+
+
+def grouped(systems: Sequence[SystemResult], table, items) -> dict:
+    """Design doc 11.1 groups: HR@10 / NDCG@10 per history length and per target training frequency."""
+    qids = [str(q) for q in table["query_id"]]
+    lengths = dict(zip(qids, (len(h) for h in table["history"])))
+    freq = dict(zip(qids, (int(f) for f in items.freq(items.rows([int(t) for t in table["target"]])))))
+    out = {}
+    for axis, key, buckets in (("history_len", lengths, HISTORY_BUCKETS), ("target_train_freq", freq, FREQ_BUCKETS)):
+        groups = {}
+        for qid in qids:
+            groups.setdefault(_bucket(key[qid], buckets), []).append(qid)
+        out[axis] = {}
+        for name, _, _ in buckets:
+            members = groups.get(name, [])
+            out[axis][name] = {"n": len(members), **{
+                system.name: {"HR@10": rank_metrics.hr([system.ranks[q] for q in members], 10),
+                              "NDCG@10": rank_metrics.ndcg([system.ranks[q] for q in members], 10)}
+                for system in systems if all(q in system.ranks for q in members)}}
+    return out
+
+
 def paired(baseline: SystemResult, variant: SystemResult, metrics: Sequence[str], samples: int,
            seed: int) -> dict:
     return {m: rank_metrics.paired_bootstrap(baseline.ranks, variant.ranks, m, samples, seed) for m in metrics}
