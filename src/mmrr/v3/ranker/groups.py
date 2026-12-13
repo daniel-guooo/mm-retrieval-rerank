@@ -205,7 +205,8 @@ def coarse_order(cfg, n: int, seq_ranks: np.ndarray, pre_scores: np.ndarray | No
     if cfg["coarse"] == "prerank" and pre_scores is not None:
         return np.lexsort((np.arange(n), -pre_scores[:n]))
     if cfg["coarse"] == "seq":
-        ranks = np.where(seq_ranks[:n] > 0, seq_ranks[:n], np.iinfo(np.int32).max)
+        seq_ranks = np.asarray(seq_ranks[:n], dtype=np.int64)
+        ranks = np.where(seq_ranks > 0, seq_ranks, np.iinfo(np.int32).max)
         return np.lexsort((np.arange(n), ranks))
     return np.arange(n)
 
