@@ -94,8 +94,9 @@ WS5 `pool_v1` 和 WS6 `ranker_v1` 尚未发布，按 WS7 任务说明使用替�
 | 单路召回失败 | 其余路按配额比例补足 | `route_failed:<路>` | `test_single_route_failure_refills_quota_proportionally` |
 | 全部召回或合并失败 | V2 三路召回 | `all_routes_failed` / `merge_failed` | `test_all_routes_failing_goes_to_v2_retrieval`、`test_merge_failure_goes_to_v2_retrieval` |
 | V2 召回也失败 | 训练热度作候选池 | `v2_retrieval_failed` | `test_v2_retrieval_failure_falls_to_popularity_pool` |
-| 粗排不可用 / 报错 / 输出不对齐 | RRF(60) 取前 200 | `prerank_unavailable` / `prerank_failed` | `test_prerank_fallback_uses_rrf_top_keep`（3 种） |
-| 精排不可用 / 报错 | V2 E2 DIN | `ranker_unavailable` / `ranker_failed` | `test_ranker_fallback_uses_v2_din`（2 种） |
+| 粗排不可用 / 报错 / 输出不对齐 | 合并器自带顺序取前 200，池子没有分数时用 RRF(60) | `prerank_unavailable` / `prerank_failed` | `test_prerank_fallback_uses_merge_order_top_keep`（3 种）、`test_prerank_fallback_without_merge_scores_uses_rrf` |
+| 精排不可用 / 报错 | 融合：用户模型分、V2 E2 DIN、粗排分各自 z-score 后等权相加（有几个用几个） | `ranker_unavailable` / `ranker_failed` | `test_ranker_fallback_fuses_user_model_din_and_prerank`、`test_fuse_is_equal_weight_and_scale_free`、`test_ranker_fallback_alone_uses_v2_din`（2 种） |
+| 融合里某个分数失败 | 去掉它，用剩下的 | `user_model_scores_failed`, `v2_din_*` | `test_fusion_skips_parts_that_fail_or_do_not_exist` |
 | DIN 不可用 / 报错 | LightGBM，再退到池内顺序 | `v2_din_*`, `lightgbm_*` | `test_din_failure_uses_lightgbm_then_pool_order` |
 | 列表规则不可用 / 报错 | 精排原序 | `slate_unavailable` / `slate_failed` | `test_slate_failure_returns_ranker_order`（2 种） |
 | 空历史 / 历史全是未知 ID | 热度 + 1 个探索位 | `empty_history` | `test_empty_or_unknown_history_gives_popularity_with_explore`（2 种） |
@@ -116,8 +117,30 @@ WS5 `pool_v1` 和 WS6 `ranker_v1` 尚未发布，按 WS7 任务说明使用替�
 - λ 的选取把探索位一起算进预算。若只看 MMR 单独的曲线也选 0.6，但两者叠加是 0.00095，贴着 0.001 的上限，WS5/WS6 换输入后可能需要退到 0.65 或 0.7。
 - `reasons` 记录「哪条规则推翻了精排在这个位置的选择」：`rank` 表示精排自己的下一选择，`mmr_swap`、`dispersal_swap`、`explore` 表示被该规则换掉。被挤后的连带位移不算换位。
 
-## 11. 未完成与后续
+## 11. 端到端核对：接入 WS4 用户模型和 WS5 召回、粗排
 
-1. WS4 用户模型、WS5 召回与粗排、WS6 精排发布后，只改 `configs/v3/serve.json`（接口见 `docs/v3_serving.md`），重跑 `v3-slate --sweep --record --publish slate_v2` 和 `v3-benchmark --v2-baseline`。V3 完整链路的延迟和重排代价都要在那时重测。
+WS4 `user_model_idclip_v1_s2025`（full）、WS5 六路召回 + 合并器（预算 650）和 `prerank_v1` 发布后，在本地把 WS5 分支（5ce877b）与 v3 合并，用 `recommend()` 跑了全部 5,000 个验证用户。精排（WS6）还没有，所以每个请求的 fallbacks 都是 `ranker_unavailable`。
+
+单用 V2 DIN 当精排兜底，比直接按粗排分排序还差，所以把兜底改成了融合：每个请求内把用户模型分、V2 DIN、粗排分各自做 z-score，等权相加。
+
+| 链路（验证集 5,000 人） | HR@10 | NDCG@10 |
+|---|---|---|
+| V2 冻结：V2 三路 Top-400 + DIN | 11.40% | 0.06608 |
+| WS4 用户模型单独（全库打分） | 12.14% | 0.06737 |
+| V3 池 → 粗排前 200 → 按粗排分 | 12.52% | 0.07110 |
+| 同上，按 V2 DIN 单独 | 11.36% | 0.06633 |
+| 同上，按融合（用户模型 + DIN + 粗排） | 13.02% | 0.07341 |
+| 再加列表规则（λ = 0.6 + 探索位），即现在的 `recommend()` | **13.00%** | **0.07312** |
+| 召回降级到 V2 池时：用户模型 + DIN 融合 | 12.40% | 0.07203 |
+
+- 融合对其他做法的配对 bootstrap（NDCG@10 差，95% CI）：对 DIN 单独 +0.00708 [+0.00352, +0.01048]，对用户模型单独 +0.00604 [+0.00304, +0.00890]，对粗排分单独 +0.00230 [−0.00009, +0.00466]。按 query_id 分两半各看一次，融合都最好（0.07244 / 0.07438；DIN 单独 0.06797 / 0.06469）。
+- 为什么不调权重：在等权 RRF 前 200 上，用户模型权重 0.75 最好；换成粗排前 200 后，最好的变成 0.5。最优权重随候选集变化，而且验证集只有 5,000 人，所以用不调参的等权。
+- 列表规则在完整 V3 链路上的代价是 NDCG@10 −0.0003（0.07341 → 0.07312），比 V2 替身上的 −0.00095 小，在 0.001 的预算内。
+- 延迟（单线程，5,000 次请求，非交替测量，P50 / P95 ms）：用户模型 1.45 / 1.86，召回 6.54 / 8.20，粗排 1.18 / 1.39，精排兜底 12.77 / 15.31（几乎全是 DIN），列表 0.70 / 0.88，端到端 22.78 / 27.22，在 50 ms 内。
+- 这组数字偏乐观：WS4 的早停和 WS5 的配额都是在同一个验证集上选的。正式数字由 WS9 冻结后在测试集上出。WS6 的精排要在这个验证集上超过 0.07341（排序前）才比兜底有用。
+
+## 12. 未完成与后续
+
+1. WS5 合并、WS6 精排发布后，只改 `configs/v3/serve.json`（接口见 `docs/v3_serving.md`），重跑 `v3-slate --sweep --record --publish slate_v2` 和 `v3-benchmark --v2-baseline`。V3 完整链路的延迟和重排代价都要在那时重测。
 2. 笔记本上的最终延迟由 WS9 冻结时测。
 3. 设计里的快速贪心 DPP（MMR 的替代）没有实现，MMR 的代价已在预算内。

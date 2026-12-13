@@ -14,10 +14,11 @@ Fallback chain (every step appends a code to ``Slate.fallbacks``; ``fallback_lev
 | no V3 routes configured / loadable    | V2 three-route retrieval                        | routes_unavailable, v2_retrieval | 2 |
 | every route / the merge fails         | V2 three-route retrieval                        | all_routes_failed / merge_failed, v2_retrieval | 2 |
 | V2 retrieval fails too                | training popularity as the pool                 | v2_retrieval_failed          | 3     |
-| pre-rank missing / raises / deadline  | RRF (constant 60) over route ranks, top 200     | prerank_unavailable/failed, deadline:prerank | 1 |
-| ranker missing / raises               | V2 E2 DIN                                       | ranker_unavailable/failed    | 1     |
-| V2 DIN missing / raises               | Top-400 LightGBM                                | v2_din_unavailable/failed    | 1     |
-| LightGBM missing / raises             | pool order (pre-rank, RRF or merge order)       | lightgbm_unavailable/failed  | 1     |
+| pre-rank missing / raises / deadline  | the merge's own order, top 200 (RRF 60 if none) | prerank_unavailable/failed, deadline:prerank | 1 |
+| ranker missing / raises               | fusion: equal-weight z-scores of the user model score, V2 E2 DIN and the pre-rank score, whichever exist | ranker_unavailable/failed | 1 |
+| V2 DIN missing / raises               | Top-400 LightGBM in its place in the fusion     | v2_din_unavailable/failed    | 1     |
+| LightGBM missing / raises             | fusion of what is left, else pool order         | lightgbm_unavailable/failed  | 1     |
+| user model scoring raises in fusion   | fusion without it                               | user_model_scores_failed     | 1     |
 | ranker stage starts past the deadline | pool order, no model scoring                    | deadline:ranker              | 1     |
 | slate rules missing / raise           | ranker order                                    | slate_unavailable/failed     | 1     |
 | empty history (or only unknown ids)   | training popularity + 1 explore slot            | empty_history                | 3     |
@@ -155,6 +156,17 @@ def quota_merge(outputs: Mapping[str, list], quotas: Mapping[str, int], budget: 
                 {n: [ranks[n].get(i) for i in chosen] for n in ranked}, version="v3-quota-merge")
     pool.scores = rrf_scores(pool, 60).tolist()
     return pool
+
+
+def zscore(values) -> np.ndarray:
+    values = np.asarray(values, dtype=np.float64)
+    spread = values.std()
+    return (values - values.mean()) / (spread if spread > 0 else 1.0)
+
+
+def fuse(parts: Mapping[str, np.ndarray]) -> np.ndarray:
+    """Ranker fallback: equal-weight sum of per-request z-scores (no tuned weights)."""
+    return np.sum([zscore(values) for values in parts.values()], axis=0)
 
 
 def rrf_scores(pool, constant: int) -> np.ndarray:
@@ -364,12 +376,13 @@ class Recommender:
         marks["retrieval"] = self.clock()
 
         # 3. pre-rank (V3 pools only; the V2 Top-400 pool goes to DIN whole, as in frozen V2)
+        prerank_scores = None
         if v3_pool:
-            pool = self._prerank(state, pool, fallbacks, versions, start)
+            pool, prerank_scores = self._prerank(state, pool, fallbacks, versions, start)
         marks["prerank"] = self.clock()
 
-        # 4. ranker -> V2 DIN -> LightGBM -> pool order
-        scores = self._rank(state, known, pool, fallbacks, versions, start)
+        # 4. ranker -> fusion of user model, V2 DIN (or LightGBM) and pre-rank scores -> pool order
+        scores = self._rank(state, known, pool, prerank_scores, fallbacks, versions, start)
         marks["ranker"] = self.clock()
 
         # 5. slate rules -> ranker order
@@ -442,18 +455,24 @@ class Recommender:
                 LOG.warning("pre-rank failed: %s", exc)
                 fallbacks.append("prerank_failed")
                 scores = None
+        model_scores = scores
         if scores is None:
-            scores = rrf_scores(pool, self.cfg["rrf_constant"])
-            versions["prerank"] = f"rrf{self.cfg['rrf_constant']}"
+            own = getattr(pool, "scores", None)
+            if own is not None and len(own) == len(pool.items) and np.isfinite(np.asarray(own, float)).all():
+                scores = np.asarray(own, dtype=np.float64)   # WS5's merge: seq-weighted RRF
+                versions["prerank"] = "merge_order"
+            else:
+                scores = rrf_scores(pool, self.cfg["rrf_constant"])
+                versions["prerank"] = f"rrf{self.cfg['rrf_constant']}"
         order = ranker_order(np.asarray(pool.items, dtype=np.int64), scores)[:keep]
         kept = subset(pool, order)
         try:
             kept.scores = [float(scores[i]) for i in order]
         except AttributeError:
             pass
-        return kept
+        return kept, (None if model_scores is None else model_scores[order])
 
-    def _rank(self, state, known, pool, fallbacks, versions, start) -> np.ndarray:
+    def _rank(self, state, known, pool, prerank_scores, fallbacks, versions, start) -> np.ndarray:
         c = self.c
 
         def checked(values):
@@ -476,6 +495,13 @@ class Recommender:
             except Exception as exc:  # noqa: BLE001
                 LOG.warning("ranker failed: %s", exc)
                 fallbacks.append("ranker_failed")
+        parts = {}
+        if state is not None and getattr(c.user_model, "score_all", None) is not None:
+            try:
+                parts["user_model"] = checked(self._user_model_scores(state, pool))
+            except Exception as exc:  # noqa: BLE001
+                LOG.warning("user model scoring failed: %s", exc)
+                fallbacks.append("user_model_scores_failed")
         for name, attr, scorer in (("v2_din", "din", "score_din"), ("lightgbm", "lightgbm", "score_lightgbm")):
             if self._over(start):
                 fallbacks.append("deadline:ranker")
@@ -484,14 +510,37 @@ class Recommender:
                 fallbacks.append(f"{name}_unavailable")
                 continue
             try:
-                scores = checked(getattr(c.v2, scorer)(known, pool))
-                versions["ranker"] = c.versions.get(name, name)
-                return scores
+                parts[name] = checked(getattr(c.v2, scorer)(known, pool))
+                break
             except Exception as exc:  # noqa: BLE001
                 LOG.warning("%s failed: %s", name, exc)
                 fallbacks.append(f"{name}_failed")
-        versions["ranker"] = "pool_order"
-        return self._pool_order(pool)
+        if prerank_scores is not None:
+            parts["prerank"] = checked(prerank_scores)
+        if not parts:
+            versions["ranker"] = "pool_order"
+            return self._pool_order(pool)
+        if len(parts) == 1:
+            name, scores = next(iter(parts.items()))
+            versions["ranker"] = c.versions.get(name, name)
+            return scores
+        versions["ranker"] = "fusion:" + "+".join(parts)
+        for name in parts.keys() & {"v2_din", "lightgbm"}:
+            versions[name] = c.versions.get(name, name)
+        return fuse(parts)
+
+    def _user_model_scores(self, state, pool) -> np.ndarray:
+        """The user model's dot-product score for each pool item (design 4.3 ``score_all``)."""
+        um = self.c.user_model
+        row = np.asarray(um.score_all(state)[0], dtype=np.float64)
+        ids = np.asarray(um.item_ids, dtype=np.int64)
+        items = np.asarray(pool.items, dtype=np.int64)
+        pos = np.clip(np.searchsorted(ids, items), 0, len(ids) - 1)
+        values = np.where(ids[pos] == items, row[pos], np.nan)
+        finite = np.isfinite(values)
+        if not finite.any():
+            raise ValueError("no pool item has a user model score")
+        return np.where(finite, values, values[finite].min())
 
     @staticmethod
     def _pool_order(pool) -> np.ndarray:
