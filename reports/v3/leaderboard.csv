@@ -1,4 +1,7 @@
 run_id,workstream,split,protocol,history_len,seed,Recall@400,HR@10,NDCG@10,MRR,coverage@10,ILD@10,lowfreq_HR@10,p95_ms,config_sha256,artifact_dir
+ws6-ws5pool-ws4-umid-s2025,WS6,val,A,50,2025,0.42200,0.13300,0.07674,0.06713,0.37763,0.15038,0.05537,11.71,6bd2254bc488e2fc7339e5d283b9678a843061e5c98d31b8b740c307cd23d1a5,v3/ranker/ws6-ws5pool-ws4-umid-s2025
+ws7-slate-serve-ranker-v1-fix-s2025,WS7,val,A,50,2025,,0.13260,0.07667,0.06718,0.39709,0.15946,0.05759,25.97,d4ed7781ceaeae4fed51b81ac9a86c851c1967c3cb3927179990609d73d1cfb5,artifacts/ws7/slate_v4
+ws7-slate-serve-s2025,WS7,val,A,50,2025,,0.12920,0.07246,0.06293,0.34459,0.17073,0.04873,31.07,7f81c81e5a3cf6f2331b41bf648586c136f4f753cdb14999bf58395c4c5adaff,artifacts/ws7/slate_v2
 ws4-um-idclip-v1-s2025,WS4,val,A,50,2025,0.52880,0.12140,0.06737,0.05902,0.26915,,0.01932,1.76,93b63f57cbb7fdb1509c20c5bf13ceb8cae50592870d9a30cea2d69fbc833017,artifacts/ws4/user_model_idclip_v1_s2025
 v2-frozen-val,V2,val,A,5,2025,0.29300,0.11400,0.06608,,,,,,v2-frozen,seed_outputs/v2_reference/val_frozen_v2
 ws7-slate-v2standin-s2025,WS7,val,A,5,2025,0.29300,0.11200,0.06513,0.05630,0.46946,0.18279,0.05205,19.66,8331782b421886b62b892d7db6797588906faa69bdc7f627f0bb6de91e31a6b5,artifacts/ws7/slate_v1
@@ -46,3 +49,6 @@ ws2-v2-sasrec-bce-h50-s2026,WS2,val,A,50,2026,0.13560,0.00600,0.00251,0.00331,,,
 ws2-v2-sasrec-bce-h5-s2026,WS2,val,A,5,2026,0.13560,0.00580,0.00241,0.00325,,,,,b3699694c9fe64f53a32a135191e396d49ac29163e4c6f63f726e08e52715584,eval/ws2-v2-sasrec-bce-h5-s2026
 ws2-pop-h5-s2025,WS2,val,A,5,2025,0.11780,0.00480,0.00201,0.00270,,,,,653c51133d1eb4f847dea8f8c6ae3b070ca4e77e7c22ace1b3910b802bce5e2a,eval/ws2-pop-h5-s2025
 ws2-pop-h50-s2025,WS2,val,A,50,2025,0.11780,0.00480,0.00205,0.00276,,,,,63f6ef647c2bbff2954dfc368d201a1c549e1bec8541fdfcc11caec288a48149,eval/ws2-pop-h50-s2025
+ws5-pool-v1,WS5,val,A,50,2025,0.51820,,,,,,,,9188fcf797c20dd33cf1de4fee3fe94c79e4954a1e7aa5db32bcab3610155a8e,v3/retrieval/ws5-pool-v1
+ws5-prerank-v1,WS5,val,A,50,2025,,,,,,,,0.75,999c349605188a7f402d952936934f4136c72d3f3120c01b2adab1ac54d3f0c2,v3/prerank/ws5-prerank-v1
+ws5-val-v1e,WS5,val,A,50,2025,0.53380,,,,,,,5.29,d2bd754c01307997d1ba3bad6e87128016d6aeb461b2ec5052d207562b48b015,v3/retrieval/ws5-val-v1e

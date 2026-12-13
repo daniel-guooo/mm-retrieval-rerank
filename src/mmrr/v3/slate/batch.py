@@ -4,6 +4,8 @@ Inputs are a candidate manifest (4.2: one row per query with ``candidates``, ``r
 ``route_ranks``) and ranker scores aligned with it (``candidates`` + ``scores``). Rows are joined by
 ``query_id`` when present, else by ``user`` (frozen V2 files), and checked against the V3 query table.
 Until WS5/WS6 publish, the frozen V2 validation Top-400 pool and its DIN scores stand in.
+``serve_queries`` instead builds the inputs by running ``recommend()``'s stages up to the ranker
+(``Recommender.prepare``), so the sweep sees exactly what serving arranges, fallbacks included.
 """
 from __future__ import annotations
 
@@ -36,6 +38,8 @@ class Query:
     target: int | None
     pool: Pool
     scores: np.ndarray
+    fallbacks: list | None = None          # per query (serve inputs); else the run-wide value in export
+    versions: dict | None = None
 
 
 def find_file(path: Path, names: Sequence[str]) -> Path:
@@ -106,6 +110,47 @@ def load_queries(candidates: Path, scores: Path, query_table: Path, split: str =
             "scores": {"name": Path(scores).name, "sha256": sha256(scores)},
             "queries": {"name": Path(query_table).name, "sha256": sha256(query_table)},
             "pool_versions": sorted(versions), "n_queries": len(out)}
+    return out, info
+
+
+def serve_queries(recommender, query_table: Path, split: str = "val", limit: int | None = None,
+                  log=print) -> tuple[list[Query], dict]:
+    """Inputs from ``recommend()`` itself: each query's pool and scores after pre-rank and ranker."""
+    table = contracts.read_queries(query_table)
+    if set(table["split"]) != {split}:
+        raise contracts.ContractError(f"{query_table}: expected only {split} queries")
+    table = table.sort_values("query_id")
+    if limit:
+        table = table.head(limit)
+    out, codes, versions, timing, recalled = [], {}, {}, {}, []
+    t0 = perf_counter()
+    for n, (qid, user, history, target) in enumerate(zip(table["query_id"], table["user"], table["history"],
+                                                        table["target"]), 1):
+        prepared = recommender.prepare([int(i) for i in history], request_id=str(qid))
+        key = ",".join(prepared.fallbacks) or "none"
+        codes[key] = codes.get(key, 0) + 1
+        for stage, value in prepared.versions.items():
+            versions.setdefault(stage, {}).setdefault(str(value), 0)
+            versions[stage][str(value)] += 1
+        previous = prepared.start
+        for stage in ("user_model", "retrieval", "prerank", "ranker"):
+            if stage in prepared.marks:
+                timing.setdefault(stage, []).append((prepared.marks[stage] - previous) * 1000.0)
+                previous = prepared.marks[stage]
+        retrieved = prepared.retrieved_items if prepared.retrieved_items is not None else prepared.pool.items
+        recalled.append((int(target) in set(int(i) for i in retrieved), len(retrieved)))
+        out.append(Query(str(qid), str(user), int(target), prepared.pool, np.asarray(prepared.scores, np.float64),
+                         list(prepared.fallbacks), {k: v for k, v in prepared.versions.items() if v is not None}))
+        if n % 1000 == 0:
+            log(f"  prepared {n}/{len(table)} queries ({perf_counter() - t0:.0f}s)")
+    info = {"queries": {"name": Path(query_table).name, "sha256": sha256(query_table)},
+            "serve_config": dict(recommender.cfg), "n_queries": len(out),
+            "retrieval_recall": float(np.mean([hit for hit, _ in recalled])) if recalled else 0.0,
+            "retrieval_pool_size": float(np.mean([size for _, size in recalled])) if recalled else 0.0,
+            "fallbacks": dict(sorted(codes.items(), key=lambda kv: -kv[1])), "model_versions": versions,
+            "stage_ms": {stage: {"p50": float(np.percentile(v, 50)), "p95": float(np.percentile(v, 95))}
+                         for stage, v in timing.items()},
+            "pool_versions": sorted({str(getattr(q.pool, "version", None)) for q in out})}
     return out, info
 
 
@@ -252,9 +297,14 @@ def export(output: Path, queries: Sequence[Query], slates: Sequence[Slate], poli
         versions = dict((extra or {}).get("model_versions", {}))
 
         def rows():
+            from mmrr.v3.serve import fallback_level
+
             for q, s in zip(queries, slates, strict=True):
-                s.fallbacks, s.fallback_level = fallback, level
-                s.model_versions = {**versions, **s.model_versions}
+                if q.fallbacks is not None:
+                    s.fallbacks, s.fallback_level = list(q.fallbacks), fallback_level(q.fallbacks)
+                else:
+                    s.fallbacks, s.fallback_level = fallback, level
+                s.model_versions = {**versions, **(q.versions or {}), **s.model_versions}
                 row = s.to_row(q.query_id, q.user, q.target, target_rank_before=before[q.query_id])
                 contracts.validate_slate_row(row)
                 yield row
@@ -284,5 +334,5 @@ def write_json(path: Path, payload) -> None:
     path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
-__all__ = ["Query", "load_queries", "run", "evaluate", "sweep", "export", "choose_lambda", "default_inputs",
+__all__ = ["Query", "load_queries", "serve_queries", "run", "evaluate", "sweep", "export", "choose_lambda", "default_inputs",
            "config_hash"]
