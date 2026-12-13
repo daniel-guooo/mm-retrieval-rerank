@@ -35,6 +35,7 @@ fallback, so switching to the V3 modules only changes the config.
 from __future__ import annotations
 
 import importlib
+import json
 import logging
 import zlib
 from dataclasses import dataclass, field
@@ -123,6 +124,19 @@ def model_version(model, spec: dict) -> str:
     name = name.rsplit("/", 1)[-1]
     fold = spec.get("fold")
     name += "/full" if fold is None else f"/fold{fold}"
+    return f"{name}@{digest[:12]}" if digest else name
+
+
+def artifact_version(spec: dict) -> str:
+    """``<artifact name>@<model weights sha256[:12]>`` from the published MANIFEST, else the name or factory."""
+    if not spec.get("path"):
+        return str(spec.get("factory"))
+    name = str(spec["path"]).split(":", 1)[-1].rstrip("/").rsplit("/", 1)[-1]
+    try:
+        files = json.loads((resolve(spec["path"]) / "MANIFEST.json").read_text(encoding="utf-8"))["files"]
+        digest = next((files[n] for n in ("model.pt", "model_full.pt") if n in files), "")
+    except Exception:  # noqa: BLE001 - unpublished or local artifact: name only
+        digest = ""
     return f"{name}@{digest[:12]}" if digest else name
 
 
@@ -303,7 +317,7 @@ class Recommender:
             if spec:
                 try:
                     scorers[stage] = load_factory(spec["factory"])(spec, ctx)
-                    versions[stage] = str(spec.get("version") or spec.get("path") or spec["factory"])
+                    versions[stage] = str(spec.get("version") or artifact_version(spec))
                 except Exception as exc:  # noqa: BLE001
                     LOG.warning("%s unavailable: %s", stage, exc)
         if items is not None:
