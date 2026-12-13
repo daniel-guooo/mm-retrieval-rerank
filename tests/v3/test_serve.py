@@ -8,7 +8,8 @@ import pytest
 from mmrr.v3 import paths
 from mmrr.v3.config import load_config
 from mmrr.v3.serve import (
-    SCHEMA, Components, Recommender, _proportional, fallback_level, quota_merge, resolve, rrf_scores,
+    SCHEMA, Components, Recommender, _proportional, fallback_level, model_version, quota_merge, resolve,
+    rrf_scores,
 )
 from mmrr.v3.slate.policy import SCHEMA as SLATE_SCHEMA, SlatePolicy, with_rules
 from mmrr.v3.slate.types import Pool
@@ -179,6 +180,19 @@ def test_missing_routes_with_user_model_goes_to_v2_retrieval():
     assert rec.c.user_model.calls == 1
 
 
+def test_custom_merge_gets_batched_outputs_like_design_4_3():
+    seen = {}
+
+    def batched(outputs, quotas, budget):                     # WS5 style: route -> per-request lists
+        seen["shape"] = {name: len(out) for name, out in outputs.items()}
+        merged = quota_merge({name: out[0] for name, out in outputs.items()}, quotas, budget)
+        return [merged]
+
+    slate = build(merge=batched).recommend(HISTORY, 10)
+    assert seen["shape"] == {"seq": 1, "cf": 1, "cold": 1}
+    assert slate.fallbacks == [] and len(slate.items) == 10
+
+
 def test_merge_failure_goes_to_v2_retrieval():
     def broken(outputs, quotas, budget):
         raise RuntimeError("merge down")
@@ -303,6 +317,16 @@ def test_proportional_quotas_sum_to_budget():
     quotas = {"seq": 300, "multi": 160, "cf": 150, "cluster": 50, "cold": 50, "explore": 20}
     scaled = _proportional(quotas, ["seq", "cf", "cold"], 730)
     assert sum(scaled.values()) == 730 and scaled["seq"] > scaled["cf"] > scaled["cold"]
+
+
+def test_model_version_names_artifact_fold_and_weights_digest():
+    class Model:
+        meta = {"sha256": {"model.pt": "66e1d66b90ca71ace41446bccceef4ce"}}
+
+    spec = {"path": "shared:artifacts/ws4/user_model_idclip_v1_s2025"}
+    assert model_version(Model(), spec) == "user_model_idclip_v1_s2025/full@66e1d66b90ca"
+    assert model_version(Model(), {**spec, "fold": 0}) == "user_model_idclip_v1_s2025/fold0@66e1d66b90ca"
+    assert model_version(object(), spec) == "user_model_idclip_v1_s2025/full"
 
 
 def test_resolve_prefixes(tmp_path, monkeypatch):
