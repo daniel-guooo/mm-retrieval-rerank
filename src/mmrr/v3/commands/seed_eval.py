@@ -108,12 +108,14 @@ def run(args):
                              "paired": comparison["vs_reference"][system.name],
                              "p95_ms": (p95.get(system.name) or {}).get("v3", {}).get("p95_ms")})
     decision = evaluate.decide(per_seed, cfg["decision"]) if per_seed else None
+    items, _ = evaluate._slate_items()
+    groups = evaluate.grouped(systems, evaluate.query_table("val", limit=args.limit), items)
     summary = {**contracts.provenance(), "split": "val", "tag": args.tag, "limit": args.limit,
                "chain": cfg["chain"], "release_sha256": config_hash(cfg),
                "systems": {s.name: {"kind": s.kind, "seed": s.seed, "metrics": s.metrics,
                                     "fallbacks": s.info.get("fallbacks"), "stage_ms": s.info.get("stage_ms"),
                                     "model_versions": s.info.get("model_versions")} for s in systems},
-               "comparison": comparison, "benchmark": p95, "per_seed": per_seed, "decision": decision}
+               "comparison": comparison, "groups": groups, "benchmark": p95, "per_seed": per_seed, "decision": decision}
     evaluate.write_summary(output / "summary.json", summary)
     print(json.dumps({"decision": decision,
                       "systems": {s.name: {k: s.metrics.get(k) for k in ("HR@10", "NDCG@10", "coverage@10")}

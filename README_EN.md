@@ -4,6 +4,12 @@
 
 Paper | Interactive Demo (Coming Soon) | [Models](https://github.com/daniel-guooo/mm-retrieval-rerank/releases/tag/microlens-artifacts-20261204)
 
+## V3
+
+V3 rebuilds the whole pipeline after the multi-stage funnels used at Douyin, Kuaishou and YouTube: behavior-aligned multimodal item embeddings and semantic IDs, a sequential user model trained with full softmax, six retrieval routes merged under quotas, a pre-ranker distilled from the ranker, a target-attention + RankMixer ranker, and slate rules (MMR and an exploration slot). Every stage falls back to the next one when it fails, down to frozen V2. On the test set, evaluated once after the freeze, the V3 mainline reaches HR@10 13.46% and NDCG@10 0.08096 against 11.64% and 0.07199 for frozen V2 (HR@10 +1.82 points [+1.10, +2.50], NDCG@10 +0.0090 [+0.0050, +0.0128]); all three seeds are significant on validation and test. Single-thread end-to-end P95 is 22.3 ms, on par with frozen V2 measured on the same machine (22.8 ms). The cost is a more concentrated feed: top-10 catalog coverage on validation is 37.8% versus 44.2% for V2.
+
+[V3 final report (Chinese)](reports/v3/final.md) · [Design document](https://claude.ai/artifact/9uvbddZkqTkRSWWM5xYXR7) · [Freeze record](reports/v3/frozen_v3.json) · [Serving and fallbacks](docs/v3_serving.md) · [Leaderboard](reports/v3/leaderboard.csv)
+
 ## Frozen V2
 
 The frozen V2 pipeline retrieves a Top‑400 pool with CLIP, co-visitation and ordered transitions, then ranks it with a DIN model that uses two-tower features. On the 5,000-user official test split, it achieved **11.64% HR@10 and 0.07199 NDCG@10**. The experiment index links data preparation, training, evaluation, single-request inference and artifact checksums. [V2 experiment index](docs/v2_experiment_index.md) · [Official test report](reports/retrieval/v2-e4-validation.md)

@@ -1,0 +1,533 @@
+{
+  "schema": "frozen_v3/1",
+  "created_at": "2026-12-13T15:04:19+00:00",
+  "frozen": true,
+  "release": {
+    "path": "configs/v3/release.json",
+    "config": {
+      "seeds": [
+        2025,
+        2026,
+        2027
+      ],
+      "mainline_seed": 2025,
+      "chain": {
+        "user_model": "ws4/user_model_ws3_v2_s{seed}",
+        "prerank": "ws5/prerank_v2_s{seed}",
+        "ranker": "ws6/ranker_v2_s{seed}"
+      },
+      "serve": "configs/v3/serve.json",
+      "eval_serve_overrides": {
+        "deadline_ms": 1000000.0
+      },
+      "decision": {
+        "metric": "NDCG@10",
+        "metrics": [
+          "HR@10",
+          "NDCG@10",
+          "HR@3",
+          "MRR"
+        ],
+        "required_seeds": 2,
+        "hr10_gate": 0.124,
+        "p95_budget_ms": 50.0,
+        "samples": 2000,
+        "bootstrap_seed": 2025
+      },
+      "controls": [
+        {
+          "name": "v2_frozen",
+          "kind": "v2_reference",
+          "note": "V2 frozen (e1 v2-hybrid-400 + e2 DIN), replayed ranks"
+        },
+        {
+          "name": "v3_mainline",
+          "kind": "serve",
+          "seed": 2025,
+          "note": "frozen V3 chain, seed 2025 (headline)"
+        },
+        {
+          "name": "v3_s2026",
+          "kind": "serve",
+          "seed": 2026,
+          "note": "same chain, seed 2026 artifacts"
+        },
+        {
+          "name": "v3_s2027",
+          "kind": "serve",
+          "seed": 2027,
+          "note": "same chain, seed 2027 artifacts"
+        },
+        {
+          "name": "v3_keep200",
+          "kind": "serve",
+          "seed": 2025,
+          "overrides": {
+            "prerank_keep": 200
+          },
+          "note": "mainline with 200 pre-ranked candidates instead of 100 (the setting before WS9)"
+        },
+        {
+          "name": "v3_no_ranker",
+          "kind": "serve",
+          "seed": 2025,
+          "overrides": {
+            "ranker": null
+          },
+          "note": "ranker removed: WS7 fused fallback (user model + V2 DIN + pre-rank z-scores)"
+        },
+        {
+          "name": "ws4_user_model",
+          "kind": "user_model",
+          "path": "shared:artifacts/ws4/user_model_ws3_v2_s2025",
+          "note": "WS4 user model alone, full-catalog ranking"
+        },
+        {
+          "name": "ws2_sasrec_ce",
+          "kind": "baseline",
+          "path": "shared:artifacts/ws2/sasrec_ce_h50_s2025",
+          "note": "strongest standard baseline (SASRec, full softmax CE, history 50)"
+        }
+      ]
+    },
+    "config_sha256": "2ea0c5227d06c7b64c32fd09fc41543557bca346ef8fe7d178ee461b4abc2cf1"
+  },
+  "mainline": {
+    "seed": 2025,
+    "serve_config_sha256": "53239e46fd2bc5b20ef1bfda095e743af1b6e20ceefbcfa76a93f6c2275fa341",
+    "chain": {
+      "user_model": "ws4/user_model_ws3_v2_s2025",
+      "prerank": "ws5/prerank_v2_s2025",
+      "ranker": "ws6/ranker_v2_s2025"
+    }
+  },
+  "chains": {
+    "v3_mainline": {
+      "user_model": "user_model_ws3_v2_s2025",
+      "prerank": "user_model_ws3_v2_s2025",
+      "ranker": "user_model_ws3_v2_s2025"
+    },
+    "v3_s2026": {
+      "user_model": "user_model_ws3_v2_s2026",
+      "prerank": "user_model_ws3_v2_s2026",
+      "ranker": "user_model_ws3_v2_s2026"
+    },
+    "v3_s2027": {
+      "user_model": "user_model_ws3_v2_s2027",
+      "prerank": "user_model_ws3_v2_s2027",
+      "ranker": "user_model_ws3_v2_s2027"
+    }
+  },
+  "controls": [
+    {
+      "name": "v2_frozen",
+      "kind": "v2_reference",
+      "note": "V2 frozen (e1 v2-hybrid-400 + e2 DIN), replayed ranks"
+    },
+    {
+      "name": "v3_mainline",
+      "kind": "serve",
+      "seed": 2025,
+      "note": "frozen V3 chain, seed 2025 (headline)"
+    },
+    {
+      "name": "v3_s2026",
+      "kind": "serve",
+      "seed": 2026,
+      "note": "same chain, seed 2026 artifacts"
+    },
+    {
+      "name": "v3_s2027",
+      "kind": "serve",
+      "seed": 2027,
+      "note": "same chain, seed 2027 artifacts"
+    },
+    {
+      "name": "v3_keep200",
+      "kind": "serve",
+      "seed": 2025,
+      "overrides": {
+        "prerank_keep": 200
+      },
+      "note": "mainline with 200 pre-ranked candidates instead of 100 (the setting before WS9)"
+    },
+    {
+      "name": "v3_no_ranker",
+      "kind": "serve",
+      "seed": 2025,
+      "overrides": {
+        "ranker": null
+      },
+      "note": "ranker removed: WS7 fused fallback (user model + V2 DIN + pre-rank z-scores)"
+    },
+    {
+      "name": "ws4_user_model",
+      "kind": "user_model",
+      "path": "shared:artifacts/ws4/user_model_ws3_v2_s2025",
+      "note": "WS4 user model alone, full-catalog ranking"
+    },
+    {
+      "name": "ws2_sasrec_ce",
+      "kind": "baseline",
+      "path": "shared:artifacts/ws2/sasrec_ce_h50_s2025",
+      "note": "strongest standard baseline (SASRec, full softmax CE, history 50)"
+    }
+  ],
+  "decision": {
+    "metric": "NDCG@10",
+    "metrics": [
+      "HR@10",
+      "NDCG@10",
+      "HR@3",
+      "MRR"
+    ],
+    "required_seeds": 2,
+    "hr10_gate": 0.124,
+    "p95_budget_ms": 50.0,
+    "samples": 2000,
+    "bootstrap_seed": 2025
+  },
+  "configs": {
+    "files": {
+      "configs/v3/baselines.json": "d5247d7beb4e0d27da275d95d3547c485ea663d0293c2864eb3d75f9d7fa9967",
+      "configs/v3/data.json": "160e9612813345be07dc16e782d46d0eedd6452278e4dc47ad6bae77dddbffb9",
+      "configs/v3/feedback.json": "467e472563b9c1722448291338cd4c94811d3a2d3bcd72b5184b39aa8d0ebea4",
+      "configs/v3/items.json": "47d751fb80c147f300b639a33463ef7b8ca19b2e828adbe43391916b7d96fc96",
+      "configs/v3/prerank.json": "39b8cc975b3528c993390ff24a9550f8378e67416ed116fad346e8219057c771",
+      "configs/v3/queries.json": "1a82df41242e8486a74c69b13d0c3e11b5869ed2fb5a5c802b497814265a7e14",
+      "configs/v3/ranker.json": "3ff170455c40bcf4c1bb8b70c02c1d2d337ff04b69c8e5e45db43877798e3512",
+      "configs/v3/release.json": "39bacd53c28f054f34a22b3436cb08b3469c26aba4432be95e4d72d86412dba9",
+      "configs/v3/retrieval.json": "5628493aa24eb2aa7536eb4f52c955d7028a74647fcb4ab0b68a3dda5649efd4",
+      "configs/v3/serve.json": "d0e2e45eb78852197c3be91676493b4ca3e0cdc1b4635b96980cb1d48d33d1b4",
+      "configs/v3/slate.json": "765e962911266e318215b22e547bd0e92d2ea0500b26e16ec3275f4f7a38bff6",
+      "configs/v3/user_model.json": "1d7ca6146a66a32a6ca67576dd377727b68c0158711056fe9e376f41cf8bb5c5",
+      "configs/v2/e1.json": "9957e38a6751ddffb44dbfa9fd82a530e586d0cfe403fe8a7bf7a6ba693b65fb"
+    },
+    "sha256": "b1286d4d9558523dc0855ec5ccdde98b8503b76f4fc906e627dc91f21e1138c5",
+    "serve_controls": {
+      "v3_mainline": {
+        "config": {
+          "k": 10,
+          "history_len": 50,
+          "slate": "configs/v3/slate.json",
+          "user_model": {
+            "path": "shared:artifacts/ws4/user_model_ws3_v2_s2025",
+            "fold": null
+          },
+          "retrieval": {
+            "factory": "mmrr.v3.retrieval.serving:routes",
+            "merge": "mmrr.v3.retrieval.serving:merge",
+            "config": "configs/v3/retrieval.json",
+            "budget": 650
+          },
+          "prerank": {
+            "factory": "mmrr.v3.prerank.serving:scorer",
+            "path": "shared:artifacts/ws5/prerank_v2_s2025"
+          },
+          "ranker": {
+            "factory": "mmrr.v3.ranker.scoring:factory",
+            "path": "shared:artifacts/ws6/ranker_v2_s2025"
+          },
+          "v2": {
+            "dataset": "microlens",
+            "cache": "output:emb/clip-vit-b32/microlens",
+            "v2_config": "configs/v2/e1.json",
+            "interest": "shared:seed_outputs/v2_frozen_models/models/din-tower",
+            "towers": "shared:seed_outputs/v2_frozen_models/towers",
+            "lightgbm": null,
+            "k": 400
+          },
+          "rrf_constant": 60,
+          "prerank_keep": 100,
+          "deadline_ms": 1000000.0,
+          "latency_budget_ms": 50.0,
+          "torch_threads": 1
+        },
+        "config_sha256": "771787005d337bab65eb802ea62e3cd8d98b1d297a577358500225f0c9b6105a"
+      },
+      "v3_s2026": {
+        "config": {
+          "k": 10,
+          "history_len": 50,
+          "slate": "configs/v3/slate.json",
+          "user_model": {
+            "path": "shared:artifacts/ws4/user_model_ws3_v2_s2026",
+            "fold": null
+          },
+          "retrieval": {
+            "factory": "mmrr.v3.retrieval.serving:routes",
+            "merge": "mmrr.v3.retrieval.serving:merge",
+            "config": "configs/v3/retrieval.json",
+            "budget": 650
+          },
+          "prerank": {
+            "factory": "mmrr.v3.prerank.serving:scorer",
+            "path": "shared:artifacts/ws5/prerank_v2_s2026"
+          },
+          "ranker": {
+            "factory": "mmrr.v3.ranker.scoring:factory",
+            "path": "shared:artifacts/ws6/ranker_v2_s2026"
+          },
+          "v2": {
+            "dataset": "microlens",
+            "cache": "output:emb/clip-vit-b32/microlens",
+            "v2_config": "configs/v2/e1.json",
+            "interest": "shared:seed_outputs/v2_frozen_models/models/din-tower",
+            "towers": "shared:seed_outputs/v2_frozen_models/towers",
+            "lightgbm": null,
+            "k": 400
+          },
+          "rrf_constant": 60,
+          "prerank_keep": 100,
+          "deadline_ms": 1000000.0,
+          "latency_budget_ms": 50.0,
+          "torch_threads": 1
+        },
+        "config_sha256": "e44a5534a964881dec47923652a1f49d559735872685c1c3c63a056162f15154"
+      },
+      "v3_s2027": {
+        "config": {
+          "k": 10,
+          "history_len": 50,
+          "slate": "configs/v3/slate.json",
+          "user_model": {
+            "path": "shared:artifacts/ws4/user_model_ws3_v2_s2027",
+            "fold": null
+          },
+          "retrieval": {
+            "factory": "mmrr.v3.retrieval.serving:routes",
+            "merge": "mmrr.v3.retrieval.serving:merge",
+            "config": "configs/v3/retrieval.json",
+            "budget": 650
+          },
+          "prerank": {
+            "factory": "mmrr.v3.prerank.serving:scorer",
+            "path": "shared:artifacts/ws5/prerank_v2_s2027"
+          },
+          "ranker": {
+            "factory": "mmrr.v3.ranker.scoring:factory",
+            "path": "shared:artifacts/ws6/ranker_v2_s2027"
+          },
+          "v2": {
+            "dataset": "microlens",
+            "cache": "output:emb/clip-vit-b32/microlens",
+            "v2_config": "configs/v2/e1.json",
+            "interest": "shared:seed_outputs/v2_frozen_models/models/din-tower",
+            "towers": "shared:seed_outputs/v2_frozen_models/towers",
+            "lightgbm": null,
+            "k": 400
+          },
+          "rrf_constant": 60,
+          "prerank_keep": 100,
+          "deadline_ms": 1000000.0,
+          "latency_budget_ms": 50.0,
+          "torch_threads": 1
+        },
+        "config_sha256": "175c4f7d5c91d48243110aa12bb3f71323059d79a9288da208c142cc90cd46de"
+      },
+      "v3_keep200": {
+        "config": {
+          "k": 10,
+          "history_len": 50,
+          "slate": "configs/v3/slate.json",
+          "user_model": {
+            "path": "shared:artifacts/ws4/user_model_ws3_v2_s2025",
+            "fold": null
+          },
+          "retrieval": {
+            "factory": "mmrr.v3.retrieval.serving:routes",
+            "merge": "mmrr.v3.retrieval.serving:merge",
+            "config": "configs/v3/retrieval.json",
+            "budget": 650
+          },
+          "prerank": {
+            "factory": "mmrr.v3.prerank.serving:scorer",
+            "path": "shared:artifacts/ws5/prerank_v2_s2025"
+          },
+          "ranker": {
+            "factory": "mmrr.v3.ranker.scoring:factory",
+            "path": "shared:artifacts/ws6/ranker_v2_s2025"
+          },
+          "v2": {
+            "dataset": "microlens",
+            "cache": "output:emb/clip-vit-b32/microlens",
+            "v2_config": "configs/v2/e1.json",
+            "interest": "shared:seed_outputs/v2_frozen_models/models/din-tower",
+            "towers": "shared:seed_outputs/v2_frozen_models/towers",
+            "lightgbm": null,
+            "k": 400
+          },
+          "rrf_constant": 60,
+          "prerank_keep": 200,
+          "deadline_ms": 1000000.0,
+          "latency_budget_ms": 50.0,
+          "torch_threads": 1
+        },
+        "config_sha256": "fe92850b01615e54bbca38acfb46e46522b67c02f67c08da3508c05a48a51d48"
+      },
+      "v3_no_ranker": {
+        "config": {
+          "k": 10,
+          "history_len": 50,
+          "slate": "configs/v3/slate.json",
+          "user_model": {
+            "path": "shared:artifacts/ws4/user_model_ws3_v2_s2025",
+            "fold": null
+          },
+          "retrieval": {
+            "factory": "mmrr.v3.retrieval.serving:routes",
+            "merge": "mmrr.v3.retrieval.serving:merge",
+            "config": "configs/v3/retrieval.json",
+            "budget": 650
+          },
+          "prerank": {
+            "factory": "mmrr.v3.prerank.serving:scorer",
+            "path": "shared:artifacts/ws5/prerank_v2_s2025"
+          },
+          "ranker": null,
+          "v2": {
+            "dataset": "microlens",
+            "cache": "output:emb/clip-vit-b32/microlens",
+            "v2_config": "configs/v2/e1.json",
+            "interest": "shared:seed_outputs/v2_frozen_models/models/din-tower",
+            "towers": "shared:seed_outputs/v2_frozen_models/towers",
+            "lightgbm": null,
+            "k": 400
+          },
+          "rrf_constant": 60,
+          "prerank_keep": 100,
+          "deadline_ms": 1000000.0,
+          "latency_budget_ms": 50.0,
+          "torch_threads": 1
+        },
+        "config_sha256": "86a0cff52e2f246807b60de3e6c2e62a6304cd7dd32851c7ed38bb3dc1433741"
+      }
+    }
+  },
+  "code": {
+    "git_commit": "dd005672713730c99b43c3af13898456493155d6",
+    "sha256": "11842d1a94476e49f8b82f42e2eaa193000aff0b5888fa6b967c05ad2d5e2c78",
+    "n_files": 175
+  },
+  "artifacts": {
+    "artifacts/ws3/item_table": {
+      "manifest_sha256": "f99984cdfc6cb198990819665f9a9aa810f7ea1b98cc2ac89b6674f80f637836",
+      "n_files": 2,
+      "sha256": "a0b597960863afad70add8525bb76b06b8b32556a286393ad3f2ed51410cc7dd"
+    },
+    "artifacts/ws3/vectors_aligned": {
+      "manifest_sha256": "209631fc907d1b2d89a5baf26f2efc567ee7d3534928f263a8c2cd0c3909d1bc",
+      "n_files": 24,
+      "sha256": "5d2409c2c140dac4e1eb3ef1ad057fe024964e0b994b291c99389701b5ed44f1"
+    },
+    "artifacts/ws3/semantic_ids": {
+      "manifest_sha256": "1d308d4354f24e7803190e349afd58a9a6945b0e138a2d8fb850d4642463ca65",
+      "n_files": 24,
+      "sha256": "16fac40eda078819636a13679192324fc85088cbaf94686f675d302bcf5d5594"
+    },
+    "artifacts/ws3/hashtags": {
+      "manifest_sha256": "4173acc704f7b521974a1e710adaaa6f2d98c5d82d332efa4b8dac291a3872e1",
+      "n_files": 4,
+      "sha256": "58706391ea0be4887f04b88e941458c957f395ca893aa862347be228d60e9d2c"
+    },
+    "artifacts/ws3/vectors_clip": {
+      "manifest_sha256": "a6fc72eefd36336b8a7d0e11cc6e6c2f8f1fbf699ca4c92c2a9e464274b52a62",
+      "n_files": 9,
+      "sha256": "028f8fc2552db7e20653d839efab0e583c3e6fffc3552e102ac0b7fb49cb58e3"
+    },
+    "artifacts/ws3/semantic_ids_clip": {
+      "manifest_sha256": "10d204a0f995744d6a02f053836940f63fe89b732a5e2123bab0a8f16ca3ff4b",
+      "n_files": 4,
+      "sha256": "eb73cfb03858c45fc0030552214eaf38c8f8e974b844cbabf7041e774fb9978e"
+    },
+    "artifacts/ws4/user_model_ws3_v2_s2025": {
+      "manifest_sha256": "9b516897ac41889b98a3beedd79685672b4fbf68778026728d01e35f23dfb7f7",
+      "n_files": 34,
+      "sha256": "ee34bd55fdc14512587f3599a5033ffc813c20be59e42f37f6f026fa6e65c32d"
+    },
+    "artifacts/ws5/prerank_v2_s2025": {
+      "manifest_sha256": "2f33c5ec3cc49265f260a8aa9a0f14b3740575e0051ee7a74dd296415cd1fc6b",
+      "n_files": 15,
+      "sha256": "30b059e8e97d02b0a87ea02a2f90b6eb330ade835115ad4e54976284ff093122"
+    },
+    "artifacts/ws6/ranker_v2_s2025": {
+      "manifest_sha256": "6c0ac94ff1f81b143d70366c7ca55e6516834f116e03c116c8a39e19428a476b",
+      "n_files": 14,
+      "sha256": "aec54ee69b3a3fe28d27f877e80dd7524175de73f14cbe6a2fdbad33babd6417"
+    },
+    "artifacts/ws4/user_model_ws3_v2_s2026": {
+      "manifest_sha256": "b325cbecc5fc89398384fc91a8e77b1d46074c2be14841a93c950e0d6794ca8c",
+      "n_files": 34,
+      "sha256": "92add2a2978ccf7f81314ec477e958ee9549520f5445c6fc6a7ea83eefc8e2e4"
+    },
+    "artifacts/ws5/prerank_v2_s2026": {
+      "manifest_sha256": "2643104a0bef660e95b6dc5b0124b9e44da099309bdbd0dc09977e642c09a295",
+      "n_files": 15,
+      "sha256": "a4ae9c83cb8258452dfe650842e7b3469f7d28f56356446e11b2bbc17d204842"
+    },
+    "artifacts/ws6/ranker_v2_s2026": {
+      "manifest_sha256": "6645793f3749340ff713af84b77948e9dae749d9f88fc902962eff4ad869f6e0",
+      "n_files": 14,
+      "sha256": "6425dcbce6e1fcc097fa31f6bdec57b85368562a83c701a5178ef792ec4c9507"
+    },
+    "artifacts/ws4/user_model_ws3_v2_s2027": {
+      "manifest_sha256": "e3639affda1f3f76db8e8ff6ec5c1a5710b5d6ef6917dbebd9edf0aef0a31478",
+      "n_files": 34,
+      "sha256": "7bf9030ef3f71c29062acd5d02ff641cef46082d7f0e387578df3f57497b033b"
+    },
+    "artifacts/ws5/prerank_v2_s2027": {
+      "manifest_sha256": "0a969e23fa2533bdc8fab4d22a841f7bb5d3c25ac899bd2f5275e513cf7f2327",
+      "n_files": 15,
+      "sha256": "b3fabff3aa8f4eca6e40732dc9246ffdfdf47b3cb731f605d7cc7f9ac30ebde5"
+    },
+    "artifacts/ws6/ranker_v2_s2027": {
+      "manifest_sha256": "7ac40ad6bd0340c49d83305c9a3494d90b07f90ecf751688a6326c6e01b34bf2",
+      "n_files": 14,
+      "sha256": "c5a59d0c610da7ff59ac095d6cffd5dbcd4ca97a5f38c1b21d704384b298562c"
+    },
+    "artifacts/ws2/sasrec_ce_h50_s2025": {
+      "manifest_sha256": "2d4ad8724014662f7e609ce6ca6b52bb2650ced40ee5f05415d8fdc8ef47723e",
+      "n_files": 10,
+      "sha256": "04a82b1e9aa96e92c395db56e6b340cb825ea7d1f7b9f5f5f1f09c6d0639c59e"
+    },
+    "seed_outputs/v2_frozen_models/models/din-tower": {
+      "manifest_sha256": null,
+      "n_files": 2,
+      "sha256": "fec94d0d2247b8777fdb00dcbedea080218c7788395c62d58d19e26b0c568ce4"
+    },
+    "seed_outputs/v2_frozen_models/towers": {
+      "manifest_sha256": null,
+      "n_files": 7,
+      "sha256": "d4cfddf3a9a81b312a0358bdaf6a4d600deb6c06d78dc7163b761ec2204884bd"
+    }
+  },
+  "bundle": {
+    "SHA256SUMS": "cad59f70c96499b52c32fccfa9bf28c09ba3a28a272ee9a05e577049ed6ce296",
+    "local_copies": {
+      "data/microlens/Microlens_pairs.csv": "a8e58679fc9dfe387febded8ce89779dd4b051f8905a02b301c8db52aa1ce6cc",
+      "data/microlens/Microlens_titles.csv": "244aad5380cbbe0fb43458cfcda5ebe820f534384602f80a64dbbcd07dd30e49",
+      "data/microlens/test.tsv": "30d85702013d78f612cc67a168029dd7364493904c7b7cab5eeca8a5171a1e61",
+      "data/microlens/train.tsv": "7bc8ee46b3005f0844ac7ff086774460a396c850e082b5af484f93b99e28e01c",
+      "data/microlens/val.tsv": "1b232c066a796a69137a9482917c66d4d93052c537e48bedcca108b2dd53573e",
+      "emb/clip-vit-b32/microlens/item_has_img.npy": "c42e5bd226f309a57fd635f6352f55da39532ab51bd95ba095129efb877ddabf",
+      "emb/clip-vit-b32/microlens/item_ids.npy": "e27dd44104a7a8d6bc5c9ec3675df0c79ce2a3cd1c5112f19c76d396e0078847",
+      "emb/clip-vit-b32/microlens/item_img.npy": "87990feb824e972891e5af87bc9dd4d79a1bad6159d9459b77ae10c855dd9e3a",
+      "emb/clip-vit-b32/microlens/item_text.npy": "b5a9b3e04b2ecfd8731228f1f2f21c3e303988df9d95698944a6b959d84619a4",
+      "emb/clip-vit-b32/microlens/meta.json": "9566f8eb9e58cf9329e5f90f065614fb359e5ea57cb8f7f3554a81d66210b61f"
+    },
+    "local_sha256": "942abca8bc80ecf036403f55cc04a15d135b77ea86803ec6f11f7d32e671b3e3",
+    "v2_val_reference": "687cdc2f9a9aae833cd33ed0fd2556e6f6db305c3ba1004107bad6a2ee20fbfc",
+    "v2_test_reference": "7f25bfd246dd4ddb59adcb5a25d8bcb195d18ae9254283d4ddef00b4ebdabb32"
+  },
+  "queries": {
+    "val": {
+      "n": 5000,
+      "content_sha256": "53ee02257026b387c7f189f1ac48b24eb757664bfe9dc614d5454367afbd7666"
+    },
+    "test": {
+      "n": 5000,
+      "content_sha256": "b1e79c51bf0c04e7d8bf6d0d89e4a78fa4627c24ea37cf0d1cbf8b5f287f3cbd"
+    }
+  },
+  "sha256": "df5de71f298cac5c1b3d2866f9986eb0a41f3b12c4484fb703c12bcfbdeef7ae"
+}

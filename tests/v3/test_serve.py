@@ -452,7 +452,9 @@ def real_recommender():
 
 @pytest.fixture(scope="module")
 def real_v3_recommender():
-    return Recommender.from_config()
+    # no request deadline: on a busy machine a slow request legitimately skips the ranker (deadline:ranker),
+    # which these path checks are not about (test_deadline_skips_prerank_and_ranker covers the deadline)
+    return Recommender.from_config(deadline_ms=1e6)
 
 
 @needs_bundle

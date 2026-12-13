@@ -252,3 +252,53 @@ def test_v2_test_reference_stays_locked():
 
     with pytest.raises(PermissionError):
         metrics.v2_reference_ranks("test")
+
+
+def test_bench_bundle_ships_only_served_files():
+    from mmrr.v3.commands.bench_bundle import skip
+
+    assert skip("artifacts/ws4/user_model_ws3_v2_s2025", "fold0/model.pt")
+    assert not skip("artifacts/ws4/user_model_ws3_v2_s2025", "full/model.pt")
+    assert skip("artifacts/ws5/prerank_v2_s2025", "train/fold0_scores.npz")
+    assert not skip("artifacts/ws5/prerank_v2_s2025", "model_full.pt")
+    assert not skip("artifacts/ws6/ranker_v2_s2025", "MANIFEST.json")     # verified as a whole when loaded
+    assert not skip("artifacts/ws3/vectors_aligned", "fold3/vectors.npy")
+
+
+def test_grouped_splits_by_history_length_and_target_frequency():
+    import numpy as np
+    import pandas as pd
+
+    class FakeItems:
+        ids = np.array([1, 2, 3])
+        train = np.array([0, 5, 500, 0])
+
+        def rows(self, items):
+            items = np.asarray(items)
+            return np.array([int(np.searchsorted(self.ids, i)) if i in self.ids else 3 for i in items])
+
+        def freq(self, rows):
+            return self.train[rows]
+
+    table = pd.DataFrame({"query_id": ["a", "b", "c"], "history": [[1] * 4, [1] * 7, [1] * 20],
+                          "target": [1, 2, 3]})
+    a = evaluate.SystemResult("a", "x", None, {"a": 1, "b": None, "c": 12}, {})
+    b = evaluate.SystemResult("b", "x", None, {"a": None}, {})
+    out = evaluate.grouped([a, b], table, FakeItems())
+    assert out["history_len"]["4"]["n"] == 1 and out["history_len"]["4"]["a"]["HR@10"] == 1.0
+    assert "b" in out["history_len"]["4"] and "b" not in out["history_len"]["6-10"]
+    assert out["history_len"]["5"]["n"] == 0
+    assert out["target_train_freq"]["0"]["n"] == 1
+    assert out["target_train_freq"]["1-10"]["a"]["HR@10"] == 0.0
+    assert out["target_train_freq"][">100"]["a"]["HR@10"] == 0.0
+    assert sum(g["n"] for g in out["history_len"].values()) == 3
+
+
+def test_v2_lists_come_from_the_val_rerank_file_only(tmp_path, monkeypatch):
+    monkeypatch.setenv("MMRR_SHARED_ROOT", str(tmp_path))
+    ref = tmp_path / "seed_outputs" / "v2_reference" / "val_frozen_v2"
+    ref.mkdir(parents=True)
+    rows = [{"user": "7", "target": 3, "candidates": [1, 2, 3], "scores": [0.1, 0.3, 0.2], "reranked": [2, 3, 1]}]
+    (ref / "din_scores.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    assert evaluate.v2_lists("val", k=2) == {"7": [2, 3]}
+    assert evaluate.v2_lists("test") is None
