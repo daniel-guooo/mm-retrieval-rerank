@@ -173,6 +173,10 @@ def test_config_validation():
         settings.load(overrides={"typo_key": 1})
     assert settings.train_mode(settings.load()) == "window"
     assert settings.train_mode(settings.load(overrides={"history_len": 5})) == "prefix"
+    assert config_hash(settings.load(overrides={"ema_decay": 0.0})) == config_hash(settings.load())
+    assert settings.load(overrides={"ema_decay": 0.99})["ema_decay"] == 0.99
+    with pytest.raises(ValueError):
+        settings.load(overrides={"ema_decay": 1.5})
     assert settings.parse_overrides(['loss="bce_sampled"', "width=64", "item_encoding=[\"id\"]"]) == \
         {"loss": "bce_sampled", "width": 64, "item_encoding": ["id"]}
 
@@ -244,8 +248,9 @@ def test_user_model_api_matches_training_ranks(world, trained):
         UserModel.load(trained / "nowhere")
 
 
-def test_resume_reproduces_uninterrupted_run(world, tmp_path):
-    cfg = tiny(interest_epochs=1)
+@pytest.mark.parametrize("extra", [{}, {"ema_decay": 0.8, "lr_decay_epochs": 2}])
+def test_resume_reproduces_uninterrupted_run(world, tmp_path, extra):
+    cfg = tiny(interest_epochs=1, **extra)
     a, b = tmp_path / "a", tmp_path / "b"
     assert trainer(world, a, cfg).run() == "done"
     t = trainer(world, b, cfg)
@@ -278,6 +283,7 @@ def test_ablation_variants_train(world, tmp_path):
         {"history_len": 5, "label_smoothing": 0.1},
         {"interest_detach": False, "interest_weight": 0.5, "bf16": True},
         {"score": "cosine", "temperature": 0.1},
+        {"ema_decay": 0.9, "lr_decay_epochs": 2},
     ]
     for i, overrides in enumerate(variants):
         cfg = tiny(max_epochs=1, interest_epochs=1, **overrides)

@@ -27,6 +27,8 @@ def add_arguments(p):
     p.add_argument("--set", dest="overrides", action="append", default=[], metavar="KEY=VALUE",
                    help="override a config key (JSON value), repeatable")
     p.add_argument("--max-minutes", type=float, default=9.0)
+    p.add_argument("--fold-epochs", type=int, default=None,
+                   help="cap fold models at this many epochs (default: the finished full model's best epoch)")
     p.add_argument("--threads", type=int, default=4)
     p.add_argument("--device", default="cpu")
     p.add_argument("--output-root", type=Path, help="defaults to $MMRR_OUTPUT_ROOT/v3/user_model/<run-id>")
@@ -47,6 +49,14 @@ def requested_folds(value: str, count: int) -> list[int | None]:
     return [fold]
 
 
+def full_best_epoch(directory: Path) -> int | None:
+    """Fold models train for as many epochs as the finished full model needed (no patience tail)."""
+    meta = directory / "full" / "meta.json"
+    if not meta.exists():
+        return None
+    return int(json.loads(meta.read_text(encoding="utf-8"))["best_epoch"])
+
+
 def run(args):
     cfg = settings.load(args.config, settings.parse_overrides(args.overrides))
     directory = args.output_root or run_dir(args.run_id)
@@ -58,8 +68,12 @@ def run(args):
         if remaining <= 0.5:
             status[fold_name(fold)] = "pending"
             continue
+        cap = None
+        if fold is not None:
+            cap = args.fold_epochs or full_best_epoch(directory)
         trainer = Trainer(cfg, args.seed, fold, directory / fold_name(fold), threads=args.threads,
-                          device=args.device, queries_dir=args.queries_dir, clip_dir=args.clip_dir)
+                          device=args.device, queries_dir=args.queries_dir, clip_dir=args.clip_dir,
+                          max_epochs=cap)
         status[fold_name(fold)] = trainer.run(remaining - 0.25)
     print(json.dumps({"run_dir": str(directory), "status": status}))
     return 0 if all(v in ("done", "exists") for v in status.values()) else PAUSED

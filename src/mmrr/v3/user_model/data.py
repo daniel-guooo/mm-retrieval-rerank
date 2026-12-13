@@ -55,17 +55,28 @@ class ItemInputs:
 
 
 def _resolve(source: str, fold: int | None) -> Path:
+    """Published WS3 artifacts keep the full version at the root and fold versions in fold{k}/;
+    a fold model must get its fold version (behaviour-derived features would leak otherwise)."""
     kind, _, name = source.partition(":")
     if kind == "ws3":
         directory = paths.artifact_dir("WS3", name)
         contracts.verify_published(directory)
+        if fold is not None:
+            if not (directory / f"fold{fold}").is_dir():
+                raise FileNotFoundError(f"{directory}: no fold{fold}/ version for a fold model")
+            directory = directory / f"fold{fold}"
     elif kind == "dir":
         directory = Path(name).expanduser()
+        if fold is not None and (directory / f"fold{fold}").is_dir():
+            directory = directory / f"fold{fold}"
     else:
         raise ValueError(f"unknown source {source!r}; use clip, ws3:<name> or dir:<path>")
-    if fold is not None and (directory / f"fold{fold}").is_dir():
-        directory = directory / f"fold{fold}"
     return directory
+
+
+def _check_fold(directory: Path, meta: Mapping, fold: int | None) -> None:
+    if "fold" in meta and meta["fold"] != fold and (fold is not None or directory.name.startswith("fold")):
+        raise ValueError(f"{directory}: artifact fold {meta['fold']!r} != requested {fold!r}")
 
 
 def _align(item_ids: np.ndarray, source_ids: np.ndarray, values: np.ndarray, what: str) -> np.ndarray:
@@ -103,7 +114,8 @@ def load_item_inputs(cfg: Mapping, catalog: Catalog, fold: int | None,
                 hashes[f"clip/{name}"] = sha256(clip_dir / name)
         else:
             directory = _resolve(source, fold)
-            ids, values, _ = contracts.read_vectors(directory)
+            ids, values, meta = contracts.read_vectors(directory)
+            _check_fold(directory, meta, fold)
             values = values.astype(np.float32)
             hashes[f"{source}/vectors.npy"] = sha256(directory / "vectors.npy")
             hashes[f"{source}/item_ids.npy"] = sha256(directory / "item_ids.npy")
@@ -113,6 +125,7 @@ def load_item_inputs(cfg: Mapping, catalog: Catalog, fold: int | None,
         source = cfg["semantic_ids"]
         directory = _resolve(source, fold)
         ids, raw, meta = contracts.read_semantic_ids(directory)
+        _check_fold(directory, meta, fold)
         codebook = int(meta.get("codebook_size", int(raw.max()) + 1))
         aligned = _align(catalog.item_ids, np.asarray(ids, dtype=np.int64), raw.astype(np.int64), source) + 1
         codes = np.concatenate([np.zeros((FIRST_ITEM, aligned.shape[1]), np.int64), aligned])

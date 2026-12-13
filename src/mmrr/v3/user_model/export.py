@@ -11,6 +11,7 @@ from pathlib import Path
 
 from mmrr.artifacts import save_json, sha256
 from mmrr.v3 import contracts
+from mmrr.v3.eval import metrics
 from mmrr.v3.user_model.train import fold_name
 
 EXPORT_FILES = ("model.pt", "config.json", "item_ids.npy", "item_embeddings.npy", "meta.json")
@@ -54,8 +55,23 @@ def assemble(directory: Path, folds: list[int | None]) -> dict:
     full = directory / "full" / "metrics_val.json"
     if full.exists():
         summary["val"] = {k: v for k, v in json.loads(full.read_text(encoding="utf-8")).items() if k != "groups"}
+    ranks = directory / "full" / "ranks_val.jsonl"
+    if ranks.exists():
+        summary["paired_vs_v2"] = paired_vs_v2(ranks)
     save_json(directory / "export.json", summary)
     return summary
+
+
+def paired_vs_v2(ranks_path: Path, baseline: dict | None = None) -> dict | None:
+    """Paired bootstrap (2,000 user resamples) of the full model's own ranking against frozen V2 (val)."""
+    try:
+        baseline = baseline if baseline is not None else metrics.v2_reference_ranks("val")
+    except FileNotFoundError:
+        return None
+    variant = metrics.by_user(metrics.read_ranks(ranks_path))
+    if set(variant) != set(baseline):
+        return None
+    return {metric: metrics.paired_bootstrap(baseline, variant, metric) for metric in ("HR@10", "NDCG@10")}
 
 
 def run_record(summary: dict, artifact_dir: str, note: str = "") -> dict:
@@ -67,4 +83,4 @@ def run_record(summary: dict, artifact_dir: str, note: str = "") -> dict:
             "metrics": {k: val[k] for k in RECORD_METRICS if k in val and val[k] is not None},
             "config_sha256": summary["config_sha256"], "artifact_dir": artifact_dir,
             "item_encoding": summary["config"]["item_encoding"], "loss": summary["config"]["loss"],
-            "folds": sorted(summary["folds"]), "note": note}
+            "folds": sorted(summary["folds"]), "paired_vs_v2": summary.get("paired_vs_v2"), "note": note}

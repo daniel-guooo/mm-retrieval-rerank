@@ -60,11 +60,28 @@ SCHEMA = {
     "folds": int,
 }
 
+# Keys added after the first runs: optional, and dropped from the resolved config when they hold their
+# default, so the hashes (and checkpoints) of earlier configs stay valid.
+OPTIONAL = {
+    "lr_decay_epochs": (int, 0),     # > 0: cosine decay to 5% of lr over this many epochs after warmup
+    "ema_decay": (float, 0.0),       # > 0: evaluate and export an exponential moving average of the weights
+}
+
 CONFIG_PATH = paths.CONFIG_DIR / "user_model.json"
 
 
+def get(cfg: Mapping, key: str):
+    return cfg.get(key, OPTIONAL[key][1])
+
+
 def check(cfg: Mapping) -> dict:
-    cfg = validate(cfg, SCHEMA, "user_model")
+    extra = {k: cfg[k] for k in OPTIONAL if k in cfg}
+    cfg = validate({k: v for k, v in cfg.items() if k not in OPTIONAL}, SCHEMA, "user_model")
+    for key, value in extra.items():
+        kind, default = OPTIONAL[key]
+        validate({key: value}, {key: kind}, "user_model")
+        if value != default:
+            cfg[key] = value
     encodings = cfg["item_encoding"]
     if not encodings or any(e not in ENCODINGS for e in encodings) or len(set(encodings)) != len(encodings):
         raise ValueError(f"item_encoding must be a non-empty subset of {ENCODINGS}")
@@ -78,6 +95,8 @@ def check(cfg: Mapping) -> dict:
         raise ValueError("cosine scoring needs a positive temperature")
     if cfg["long_sequences"] not in ("random", "last"):
         raise ValueError("long_sequences must be 'random' or 'last'")
+    if not 0 <= get(cfg, "ema_decay") < 1:
+        raise ValueError("ema_decay must be in [0, 1)")
     if not 1 <= cfg["history_len"] <= 50:
         raise ValueError("history_len must be within 1..50")
     if cfg["width"] % cfg["heads"]:

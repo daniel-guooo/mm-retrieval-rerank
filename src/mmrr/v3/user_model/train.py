@@ -193,10 +193,12 @@ def interest_recall(model: SeqUserModel, catalog: Catalog, histories, targets, h
 class Trainer:
     def __init__(self, cfg: Mapping, seed: int, fold: int | None, out: Path, *, threads: int = 4,
                  queries_dir: Path | None = None, clip_dir: Path | None = None, device: str = "cpu",
-                 log=None):
+                 log=None, max_epochs: int | None = None):
         self.cfg, self.seed, self.fold, self.out = dict(cfg), seed, fold, Path(out)
         self.device = device
         self.log = log or (lambda message: print(message, flush=True))
+        # run-time cap (not part of the config hash): fold models reuse the full model's best epoch
+        self.max_epochs = cfg["max_epochs"] if max_epochs is None else min(max_epochs, cfg["max_epochs"])
         self.threads = threads
         torch.set_num_threads(threads)
         self.queries_dir = queries_dir or paths.queries_dir()
@@ -231,7 +233,17 @@ class Trainer:
         opt = torch.optim.AdamW([{"params": decay, "weight_decay": self.cfg["weight_decay"]},
                                  {"params": no_decay, "weight_decay": 0.0}], lr=self.cfg["lr"])
         warm = max(1, int(self.cfg["warmup_epochs"] * self.steps_per_epoch))
-        sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda step: min(1.0, (step + 1) / warm))
+        decay = settings.get(self.cfg, "lr_decay_epochs") * self.steps_per_epoch
+
+        def factor(step: int) -> float:
+            if step + 1 < warm:
+                return (step + 1) / warm
+            if decay <= 0:
+                return 1.0
+            progress = min(1.0, (step + 1 - warm) / decay)
+            return 0.05 + 0.95 * 0.5 * (1 + math.cos(math.pi * progress))
+
+        sched = torch.optim.lr_scheduler.LambdaLR(opt, factor)
         return opt, sched
 
     def batches(self, epoch: int):
@@ -364,6 +376,12 @@ class Trainer:
         torch.manual_seed(self.seed * 1000 + epoch)
         generator = torch.Generator().manual_seed(self.seed * 1000 + epoch)
         model.train()
+        decay = settings.get(self.cfg, "ema_decay")
+        if decay > 0 and state.get("ema") is None:
+            state["ema"] = {k: v.detach().clone() for k, v in model.state_dict().items()
+                            if v.dtype.is_floating_point}
+        ema_keys = list(state["ema"]) if decay > 0 else []
+        params = model.state_dict()
         total, count = 0.0, 0
         for batch in self.batches(epoch):
             with self.autocast():
@@ -373,9 +391,17 @@ class Trainer:
             torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
             opt.step()
             sched.step()
+            if ema_keys:
+                with torch.no_grad():
+                    shadow = [state["ema"][k] for k in ema_keys]
+                    torch._foreach_mul_(shadow, decay)
+                    torch._foreach_add_(shadow, [params[k] for k in ema_keys], alpha=1 - decay)
             n = int((batch.targets > 0).sum())
             total += float(loss.detach()) * n
             count += n
+        if ema_keys:
+            live = {k: v.detach().clone() for k, v in model.state_dict().items()}
+            model.load_state_dict({**live, **state["ema"]})
         val, _, _ = self.evaluate(model)
         improved = val["NDCG@10"] > state["best_metric"]
         if improved:
@@ -383,6 +409,8 @@ class Trainer:
                          best_state={k: v.detach().clone() for k, v in model.state_dict().items()})
         else:
             state["bad_epochs"] += 1
+        if ema_keys:
+            model.load_state_dict(live)
         seconds = time.perf_counter() - t0
         state["epoch"] = epoch
         state["log"].append({"epoch": epoch, "loss": round(total / max(count, 1), 5), "targets": count,
@@ -440,7 +468,7 @@ class Trainer:
                  f"seq300+multi={val['seq300_multi_recall']:.4f}{' *' if improved else ''} ({seconds:.0f}s)")
 
     def finished(self, state) -> bool:
-        return state["epoch"] >= self.cfg["max_epochs"] or state["bad_epochs"] >= self.cfg["patience"]
+        return state["epoch"] >= self.max_epochs or state["bad_epochs"] >= self.cfg["patience"]
 
     def save_checkpoint(self, path, model, opt, sched, state, iopt=None):
         tmp = path.with_name(path.name + ".tmp")
@@ -481,7 +509,8 @@ class Trainer:
                 "best_val_NDCG@10": state["best_metric"], "train_seconds": round(state["seconds"], 1),
                 "interest": None if not state.get("interest") else
                 {k: v for k, v in state["interest"].items() if k != "best_state"},
-                "threads": self.threads, "torch": torch.__version__, "log": state["log"],
+                "max_epochs": self.max_epochs, "threads": self.threads, "torch": torch.__version__,
+                "log": state["log"],
                 "input_sha256": self.input_hashes}
         if self.fold is None:
             meta["val"] = self.write_holdout(model)
