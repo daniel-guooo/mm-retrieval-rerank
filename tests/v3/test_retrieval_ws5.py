@@ -370,3 +370,21 @@ def test_merge_weighted_rrf_order():
     weighted = merge_one(outputs, quotas, budget=3, weights={"seq": 10})
     assert weighted.items == [2, 1, 3]                          # seq order dominates
     assert weighted.route_ranks["cf"] == [2, None, 1]           # ranks are kept whatever the order
+
+
+def test_fused_scores_match_backend():
+    assets = make_assets()
+    state = assets.backend.encode(HISTORIES)
+    fused = RetrievalBatch(assets, HISTORIES, state, interests=("model", 2))
+    user = fused.user_scores()
+    assert ("interests", "model", 2) in fused._cache               # scored in the same product
+    expected_user = assets.backend.score_all(state)
+    expected_int = assets.backend.score_interests(state)
+    assert np.array_equal(np.isinf(user), np.isinf(expected_user))
+    assert np.allclose(np.where(np.isinf(user), 0, user), np.where(np.isinf(expected_user), 0, expected_user),
+                       atol=1e-5)
+    got = fused.interest_scores("model", 2)
+    assert np.allclose(np.where(np.isinf(got), 0, got), np.where(np.isinf(expected_int), 0, expected_int), atol=1e-5)
+    plain = RetrievalBatch(assets, HISTORIES, state)                 # no hint: separate products, same values
+    assert np.allclose(np.nan_to_num(plain.interest_scores("model", 2), neginf=0), np.nan_to_num(got, neginf=0))
+    assert np.allclose(np.nan_to_num(plain.user_scores(), neginf=0), np.nan_to_num(user, neginf=0))

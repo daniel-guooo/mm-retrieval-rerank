@@ -27,15 +27,23 @@ class ColdRoute:
     def pool(self, items):
         key = (id(items.train_freq), id(items.vectors), tuple(id(v) for v in items.sources.values()))
         if self._pool is None or self._pool[0] != key:
+            import torch
+
             positions = np.flatnonzero(items.train_freq <= self.max_freq)
-            mats = {name: (items.source(name), np.ascontiguousarray(items.source(name)[positions].T))
+            index = np.full(len(items.item_ids), -1, dtype=np.int64)
+            index[positions] = np.arange(len(positions))
+            mats = {name: (np.ascontiguousarray(items.source(name), dtype=np.float32),
+                           torch.from_numpy(np.ascontiguousarray(items.source(name)[positions].T, dtype=np.float32)))
                     for name, weight in self.sources.items() if weight}
-            self._pool = (key, positions, mats)
+            self._pool = (key, positions, mats, index)
         return self._pool[1], self._pool[2]
 
     def retrieve(self, batch, k: int) -> RouteOutput:
+        import torch
+
         items = batch.assets.items
         positions, mats = self.pool(items)
+        index = self._pool[3]
         ids = items.item_ids
         out = []
         for history in batch.positions:
@@ -45,9 +53,10 @@ class ColdRoute:
             tail = history[-self.history:]
             scores = np.zeros(len(positions), dtype=np.float32)
             for name, (full, matrix) in mats.items():
-                sims = full[tail] @ matrix                         # (L, Nc)
+                sims = torch.mm(torch.from_numpy(full[tail]), matrix).numpy()      # (L, Nc)
                 scores += self.sources[name] * (self.w_max * sims.max(axis=0) + self.w_last * sims[-1])
-            scores[np.isin(positions, history)] = -np.inf
+            seen = index[history]
+            scores[seen[seen >= 0]] = -np.inf
             top = top_positions(scores, k)
             out.append([(int(ids[positions[t]]), float(scores[t])) for t in top])
         return out

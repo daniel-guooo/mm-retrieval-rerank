@@ -43,10 +43,16 @@ class Retriever:
         """seq goes deeper than its quota so the pool can be topped up to the budget."""
         return max(self.quotas[name], self.budget) if name == "seq" else self.quotas[name]
 
+    def interest_hint(self) -> tuple[str, int] | None:
+        """Lets the batch score the multi route's interest vectors together with the short vector."""
+        if self.quotas.get("multi", 0) > 0 and "multi" in self.routes:
+            return self.cfg["multi_source"], int(self.cfg["multi_interests"])
+        return None
+
     def outputs(self, histories: Sequence[Sequence[int]], timings: dict | None = None,
                 state=None) -> dict[str, RouteOutput]:
         start = perf_counter()
-        batch = RetrievalBatch(self.assets, histories, state)
+        batch = RetrievalBatch(self.assets, histories, state, self.interest_hint())
         if timings is not None:
             timings.setdefault("encode", []).append(perf_counter() - start)
         out = {}

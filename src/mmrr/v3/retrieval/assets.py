@@ -129,6 +129,16 @@ class FoldAssets:
             self.extra["_emb"] = np.asarray(self.backend.item_embeddings(), dtype=np.float32)
         return self.extra["_emb"]
 
+    def item_embeddings_t(self, torch: bool = False):
+        """(d, N) C-contiguous transpose of ``item_embeddings`` (as a torch tensor sharing memory if ``torch``);
+        torch.mm on it is the fastest single-request product on CPU."""
+        if "_emb_t" not in self.extra:
+            import torch as _torch
+
+            self.extra["_emb_t"] = np.ascontiguousarray(self.item_embeddings().T)
+            self.extra["_emb_t_torch"] = _torch.from_numpy(self.extra["_emb_t"])
+        return self.extra["_emb_t_torch"] if torch else self.extra["_emb_t"]
+
     @property
     def n_items(self) -> int:
         return len(self.items.item_ids)

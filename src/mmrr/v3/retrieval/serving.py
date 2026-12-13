@@ -32,16 +32,17 @@ def _config(spec: dict) -> dict:
 
 
 class _Shared:
-    def __init__(self, assets: FoldAssets, budget: int):
+    def __init__(self, assets: FoldAssets, budget: int, interests: tuple[str, int] | None = None):
         self.assets = assets
         self.budget = budget
+        self.interests = interests
         self._state = None
         self._batch = None
 
     def batch(self, state) -> RetrievalBatch:
         if self._state is not state:
             self._state = state
-            self._batch = RetrievalBatch(self.assets, state.histories, state)
+            self._batch = RetrievalBatch(self.assets, state.histories, state, self.interests)
         return self._batch
 
 
@@ -68,7 +69,8 @@ def routes(spec: dict, context) -> dict:
     if getattr(context, "user_model", None) is None:
         raise RuntimeError("WS5 routes need the WS4 user model (serve.json user_model)")
     cfg = _config(spec)
-    shared = _Shared(load_assets(cfg, context.user_model), cfg["budget"])
+    hint = (cfg["multi_source"], int(cfg["multi_interests"])) if cfg["quotas"].get("multi", 0) > 0 else None
+    shared = _Shared(load_assets(cfg, context.user_model), cfg["budget"], hint)
     return {name: ServeRoute(name, route, shared) for name, route in build_routes(cfg).items()
             if cfg["quotas"].get(name, 0) > 0 and name not in settings.ABLATION_ROUTES}
 

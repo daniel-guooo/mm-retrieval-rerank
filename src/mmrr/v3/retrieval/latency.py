@@ -38,7 +38,7 @@ def bench_retriever(retriever, histories, n_users: int = 200, warmup: int = 15, 
     """Per-route and total (routes + merge, user-model encoding reported separately) per request."""
     sample, warmup = sample_histories(histories, n_users, warmup, seed)
     per: dict[str, list[float]] = {}
-    totals = []
+    totals, with_encode = [], []
     with single_thread():
         for i, history in enumerate(sample):
             timings: dict = {}
@@ -48,8 +48,10 @@ def bench_retriever(retriever, histories, n_users: int = 200, warmup: int = 15, 
             for name, values in timings.items():
                 per.setdefault(name, []).append(sum(values))
             totals.append(sum(sum(v) for k, v in timings.items() if k != "encode"))
+            with_encode.append(sum(sum(v) for v in timings.values()))
     out = {name: summarize(values) for name, values in per.items()}
     out["retrieval_total"] = summarize(totals)
+    out["retrieval_total_with_encode"] = summarize(with_encode)
     return out
 
 
