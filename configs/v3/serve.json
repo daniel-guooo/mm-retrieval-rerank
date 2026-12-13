@@ -1,0 +1,11 @@
+{
+  "_owner": "WS7",
+  "_note": "WS9 freezes this file. Every stage falls back to the next one, finally to frozen V2.",
+  "user_model": null,
+  "retrieval": "configs/v3/retrieval.json",
+  "prerank": "configs/v3/prerank.json",
+  "ranker": "configs/v3/ranker.json",
+  "slate": "configs/v3/slate.json",
+  "latency_budget_ms": 50,
+  "fallback": ["v3", "v3_no_ranker", "v2_frozen"]
+}

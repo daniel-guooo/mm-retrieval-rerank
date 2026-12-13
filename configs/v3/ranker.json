@@ -1,0 +1,10 @@
+{
+  "_owner": "WS6",
+  "_note": "Template from design doc section 8.",
+  "candidates_per_group": 200,
+  "loss": "group_softmax",
+  "hardness_alpha": 1.0,
+  "false_negative_cos": 0.95,
+  "init_from_user_model": true,
+  "seeds": [2025, 2026, 2027]
+}

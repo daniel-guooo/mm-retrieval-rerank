@@ -1,0 +1,8 @@
+{
+  "_owner": "WS5",
+  "_note": "Quotas from design doc section 7; tuned on validation HR@10 after pre-rank and ranker.",
+  "quotas": {"seq": 300, "multi": 160, "cf": 150, "cluster": 50, "cold": 50, "explore": 20},
+  "multi_interests": 4,
+  "multi_per_interest": 40,
+  "prerank_keep": 200
+}

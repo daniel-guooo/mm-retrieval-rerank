@@ -1,0 +1,13 @@
+{
+  "_owner": "WS3",
+  "_note": "Template from design doc section 5; WS3 adds its schema in mmrr.v3.items and may add keys.",
+  "clip_cache": "emb/clip-vit-b32/microlens",
+  "align_dim": 128,
+  "align_temperature": 0.05,
+  "align_logq": true,
+  "align_positive_pairs": ["co_occurrence", "transition"],
+  "semantic_id_levels": 3,
+  "semantic_id_codebook": 256,
+  "folds": 5,
+  "seed": 2025
+}
