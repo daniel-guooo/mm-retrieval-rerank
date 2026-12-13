@@ -4,6 +4,12 @@
 
 Paper | Interactive Demo (Coming Soon) | [Models](https://github.com/daniel-guooo/mm-retrieval-rerank/releases/tag/microlens-artifacts-20261204)
 
+## V3
+
+V3 rebuilds the whole pipeline after the multi-stage funnels used at Douyin, Kuaishou and YouTube: behavior-aligned multimodal item embeddings and semantic IDs, a sequential user model trained with full softmax, six retrieval routes merged under quotas, a pre-ranker distilled from the ranker, a target-attention + RankMixer ranker, and slate rules (MMR and an exploration slot). Every stage falls back to the next one when it fails, down to frozen V2. V3_RESULT_PLACEHOLDER
+
+[V3 final report (Chinese)](reports/v3/final.md) · [Design document](https://claude.ai/artifact/9uvbddZkqTkRSWWM5xYXR7) · [Freeze record](reports/v3/frozen_v3.json) · [Serving and fallbacks](docs/v3_serving.md) · [Leaderboard](reports/v3/leaderboard.csv)
+
 ## Frozen V2
 
 The frozen V2 pipeline retrieves a Top‑400 pool with CLIP, co-visitation and ordered transitions, then ranks it with a DIN model that uses two-tower features. On the 5,000-user official test split, it achieved **11.64% HR@10 and 0.07199 NDCG@10**. The experiment index links data preparation, training, evaluation, single-request inference and artifact checksums. [V2 experiment index](docs/v2_experiment_index.md) · [Official test report](reports/retrieval/v2-e4-validation.md)

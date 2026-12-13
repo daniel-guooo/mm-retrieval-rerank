@@ -4,6 +4,12 @@
 
 Paper | Interactive Demo (Coming Soon) | [Models](https://github.com/daniel-guooo/mm-retrieval-rerank/releases/tag/microlens-artifacts-20261204)
 
+## V3
+
+V3 参照抖音、快手、YouTube 的多级漏斗重写了整条链路：行为对齐的多模态物品表示和语义 ID，全量 softmax 训练的序列用户模型，六路召回与配额合并，从精排蒸馏的粗排，目标注意力 + RankMixer 精排，以及 MMR 和探索位的列表规则，任何一级失败都会退回下一级（最后退回 V2）。V3_RESULT_PLACEHOLDER
+
+[V3 最终报告](reports/v3/final.md) · [设计文档](https://claude.ai/artifact/9uvbddZkqTkRSWWM5xYXR7) · [冻结记录](reports/v3/frozen_v3.json) · [服务与降级链](docs/v3_serving.md) · [排行榜](reports/v3/leaderboard.csv)
+
 ## V2 冻结版
 
 V2 使用 CLIP、共现和顺序转移召回 Top‑400，再用带双塔特征的 DIN 排序。在 5,000 名官方测试用户上，冻结配置的 **HR@10 为 11.64%，NDCG@10 为 0.07199**。四路召回、离线 Qwen 封面特征和近重复抑制均有独立对照。
