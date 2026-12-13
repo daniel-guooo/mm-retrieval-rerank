@@ -5,7 +5,8 @@
         --fit-runs ws8-kr-final-s2025,ws8-kr-final-s2026,ws8-kr-final-s2027 --final --record
 
 For each fit run (one per seed): grid-search the fusion weights on the validation lists (objective =
-long_view@K + like@K - hate@K), keep the 4-objective and 2-D Pareto fronts, and compare the chosen
+long_view@K + like@K - hate@K; a second "balanced" choice divides each rate by its validation base rate so
+the rare like / hate signals weigh as much as long views), keep the 4-objective and 2-D Pareto fronts, and compare the chosen
 fusion with click-only ranking (and the initial weights) by a paired bootstrap over user lists.
 ``--final`` repeats the comparison on the test dates with the validation-chosen weights (once).
 """
@@ -70,12 +71,18 @@ def run(args):
         fit_dir = root / run_id
         val = pd.read_parquet(fit_dir / "preds_val.parquet")
         table = FU.grid_search(val, cfg["fusion_grid"], cfg["fusion_transform"], k, min_size, extra)
+        base = {c: float(val[c].mean()) for c in ("long_view", "like", "hate")}
+        table["satisfaction_balanced"] = (table["long_view"] / base["long_view"] + table["like"] / base["like"]
+                                          - table["hate"] / base["hate"])
         table.to_csv(out / f"grid_{run_id}.csv", index=False)
         grid_rows = table[table["name"] == ""]
         best = grid_rows.sort_values(["satisfaction", "long_view"], ascending=False).iloc[0]
         weights = {c: float(best[f"w_{c}"]) for c in FU.COMPONENTS}
+        best_bal = grid_rows.sort_values(["satisfaction_balanced", "long_view"], ascending=False).iloc[0]
+        weights_bal = {c: float(best_bal[f"w_{c}"]) for c in FU.COMPONENTS}
         front4 = table[FU.pareto_front(table)]
-        info = {"chosen_weights": weights, "val_chosen": {m: float(best[m]) for m in METRICS if m in best},
+        info = {"chosen_weights": weights, "balanced_weights": weights_bal, "val_base_rates": base,
+                "val_chosen": {m: float(best[m]) for m in METRICS if m in best},
                 "val_init": table[table["name"] == "init"].iloc[0][list(METRICS)].astype(float).to_dict(),
                 "pareto_4d_size": int(len(front4)), "grid_size": int(len(grid_rows))}
         pairs = {"long_view_vs_like": ("long_view", "like", 1, 1), "long_view_vs_hate": ("long_view", "hate", 1, -1),
@@ -86,7 +93,8 @@ def run(args):
             front = FU.pareto_2d(grid_rows, x, y, dx, dy)
             info["pareto_2d"][name] = front[[f"w_{c}" for c in FU.COMPONENTS] + [x, y]].round(6).to_dict("records")
             svg = FU.svg_scatter(grid_rows, x, y, front, f"{run_id}: {x} vs {y} (val, top-{k})",
-                                 {"chosen": (best[x], best[y], "#c0392b"), "init": (init[x], init[y], "#27ae60")})
+                                 {"chosen": (best[x], best[y], "#c0392b"), "init": (init[x], init[y], "#27ae60"),
+                                  "balanced": (best_bal[x], best_bal[y], "#8e44ad")})
             (Path(svg_dir) / f"pareto_{run_id}_{name}.svg").write_text(svg, encoding="utf-8")
         splits = {"val": val}
         if args.final:
@@ -94,7 +102,8 @@ def run(args):
         for split, frame in splits.items():
             parts = FU.transform(frame, cfg["fusion_transform"])
             rankings = {"click_only": frame["p_click"].to_numpy(np.float64),
-                        "fusion": FU.fused(parts, weights), "init": FU.fused(parts, cfg["fusion_init"]),
+                        "fusion": FU.fused(parts, weights), "fusion_balanced": FU.fused(parts, weights_bal),
+                        "init": FU.fused(parts, cfg["fusion_init"]),
                         "long_view_only": frame["p_long_view"].to_numpy(np.float64)}
             info[split] = comparisons(frame, rankings, k, min_size, samples)
         report["runs"][run_id] = info
