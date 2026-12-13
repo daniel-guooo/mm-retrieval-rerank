@@ -1,0 +1,34 @@
+{
+  "_owner": "WS1",
+  "_note": "Data acquisition and alignment (design doc 3, 10, 13.4). Paths are relative to MMRR_DATA_ROOT.",
+  "subset_dir": "microlens",
+  "official_50k_dir": "microlens_official/50k",
+  "official_100k_dir": "microlens_official/100k",
+  "kuairand_dir": "kuairand/pure",
+  "tz_offset_hours": 8,
+  "temporal": {
+    "_note": "Protocol B: global timestamp quantiles; train < q_val <= val < q_test <= test.",
+    "val_quantile": 0.8,
+    "test_quantile": 0.9,
+    "history_len": 50,
+    "folds": 5,
+    "seed": 2025
+  },
+  "kuairand": {
+    "_note": "Protocol C: standard logs train; the random-exposure log is split by date into val and test.",
+    "train_logs": ["standard_4_08_to_4_21", "standard_4_22_to_5_08"],
+    "test_first_date": 20220503,
+    "drop_exact_duplicates": true,
+    "duration_buckets": 10,
+    "history_len": 50,
+    "folds": 5,
+    "seed": 2025,
+    "expected": {
+      "users": 27285,
+      "standard_rows": 1436609,
+      "random_rows": 1186059,
+      "videos_readme_text": 7583,
+      "videos_readme_table": 7551
+    }
+  }
+}
