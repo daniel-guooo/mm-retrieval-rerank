@@ -97,11 +97,12 @@ def test_sequences_rebuild_full_history_and_fold_exclusion(world):
     assert np.array_equal(held.frequencies(cat.n_rows), expected)
 
 
-def test_window_batches_cover_each_target_once_and_are_deterministic(world):
+@pytest.mark.parametrize("bucket", [True, False])
+def test_window_batches_cover_each_target_once_and_are_deterministic(world, bucket):
     frame = contracts.read_queries(world["queries"] / "train.parquet", "train")
     td = D.sequences_from_queries(frame, D.Catalog(ITEM_IDS))
     seen = []
-    for batch in D.window_batches(td, 50, 64, np.random.default_rng(3)):
+    for batch in D.window_batches(td, 50, 64, np.random.default_rng(3), bucket=bucket):
         assert batch.tokens.shape == batch.targets.shape
         for row, user in enumerate(batch.users):
             seq = td.sequences[user]
@@ -114,8 +115,8 @@ def test_window_batches_cover_each_target_once_and_are_deterministic(world):
                 assert n == 50
             seen.append(user)
     assert sorted(seen) == list(range(len(td.sequences)))
-    a = [b.tokens.tobytes() for b in D.window_batches(td, 50, 64, np.random.default_rng(3))]
-    b = [b.tokens.tobytes() for b in D.window_batches(td, 50, 64, np.random.default_rng(3))]
+    a = [b.tokens.tobytes() for b in D.window_batches(td, 50, 64, np.random.default_rng(3), bucket=bucket)]
+    b = [b.tokens.tobytes() for b in D.window_batches(td, 50, 64, np.random.default_rng(3), bucket=bucket)]
     assert a == b
 
 
@@ -177,6 +178,8 @@ def test_config_validation():
     off = settings.load(overrides={"ema_decay": 0.0})       # optional keys at their default leave the hash alone
     assert "ema_decay" not in off and settings.get(off, "ema_decay") == 0.0
     assert settings.load(overrides={"ema_decay": 0.99})["ema_decay"] == 0.99
+    assert "window_bucket" not in settings.load(overrides={"window_bucket": True})
+    assert settings.load(overrides={"window_bucket": False})["window_bucket"] is False
     with pytest.raises(ValueError):
         settings.load(overrides={"ema_decay": 1.5})
     assert settings.parse_overrides(['loss="bce_sampled"', "width=64", "item_encoding=[\"id\"]"]) == \
@@ -286,6 +289,7 @@ def test_ablation_variants_train(world, tmp_path):
         {"interest_detach": False, "interest_weight": 0.5, "bf16": True},
         {"score": "cosine", "temperature": 0.1},
         {"ema_decay": 0.9, "lr_decay_epochs": 2},
+        {"window_bucket": False},
     ]
     for i, overrides in enumerate(variants):
         cfg = tiny(max_epochs=1, interest_epochs=1, **overrides)
