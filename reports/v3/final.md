@@ -119,7 +119,16 @@
 
 ## 9. 与工业做法的对应
 
-待填（每条写明本项目的做法、对应的公开工业 / 论文做法和差异）：多级漏斗与降级链；全量 softmax 序列用户模型；行为对齐的多模态表示与语义 ID；多路召回 + 配额合并；粗排蒸馏；目标注意力 + token 混合精排与 logQ 校正；列表层 MMR 与探索位；冻结配置与一次性测试。
+| V3 的做法 | 对应的公开做法 | 本项目的差异与取舍 |
+|---|---|---|
+| 召回 → 粗排 → 精排 → 列表的四级漏斗，每级有 P95 预算，任何一级失败都退到下一级（第 2 级退到 V2 冻结版） | YouTube 两段式漏斗（[Covington et al., RecSys 2016](https://research.google/pubs/deep-neural-networks-for-youtube-recommendations/)）；抖音、快手的多级级联 | 规模小（19,220 个视频），所以召回直接全库打分；降级链每一级都有单元测试 |
+| 因果 Transformer 用户模型，所有位置做全库 softmax CE，余弦打分 + 温度 | SASRec 的序列建模；Meta [HSTU](https://arxiv.org/abs/2402.17152) 的生成式序列推荐；全量 softmax 对比负采样（本项目 WS2：CE 比 BCE + 8 负样本 HR@10 高 3.3 点） | 目录小，全量 softmax 可直接算，不需要采样 softmax；HSTU 也作为基线复现（WS2） |
+| 物品向量 = ID + 语义 ID + 行为对齐的多模态向量；对齐器用共现 / 转移对做对比学习，再用 RQ-KMeans 量化成 3 × 256 语义 ID | 快手 [QARM](https://arxiv.org/abs/2411.11739)（多模态表示对齐到推荐目标再量化）；Google [TIGER](https://arxiv.org/abs/2305.05065)、快手 [OneRec](https://arxiv.org/abs/2506.13695) 的语义 ID（OneRec 用 RQ-Kmeans） | 语义 ID 只作为特征和 cluster 召回路，没有做生成式召回（设计文档 10.3 为可选） |
+| 六路召回（seq、多兴趣、协同、语义簇、冷启动、探索）+ 配额合并 + seq 加权 RRF | 工业界多路召回 + 配额 / 融合的通行做法；多兴趣召回（MIND、ComiRec 一类） | 配额在验证集上调；合并池总体 Recall 与 seq 单路持平，多路的价值在低频候选和给精排的路线特征（WS5） |
+| 粗排：小模型给 650 个候选打分留 200；由精排蒸馏 | 阿里 [COLD](https://arxiv.org/abs/2007.16122) 等粗排；粗排向精排对齐 / 蒸馏 | 粗排前 200 保留精排前十命中 99.70% |
+| 精排：候选对完整历史做目标注意力 + 特征组 token 的 RankMixer 块；组内 softmax、难负例加权、logQ 校正 | 阿里 [DIN](https://arxiv.org/abs/1706.06978) 的目标注意力；字节 [RankMixer](https://arxiv.org/abs/2507.15551) 的 token 混合；Google 的采样偏差校正（[Yi et al., RecSys 2019](https://research.google/pubs/sampling-bias-corrected-neural-modeling-for-large-corpus-item-recommendations/)） | 宽 64、2 块、278 万参数，CPU 单线程 200 候选 P95 约 12 ms |
+| 列表层：MMR 多样性、第 8 位探索位、可选打散 | 抖音、快手的列表打散与探索流量 | 打散在本数据上代价过大，关闭（§8） |
+| 冻结配置哈希、预先声明对照、测试集只跑一次、多种子 + 配对 bootstrap 判定 | 线上 A/B 的事先登记与护栏指标；离线评估的种子方差控制 | 只有离线回放，没有线上实验；反馈与流式更新（WS8）是研究分支 |
 
 ## 10. 口径与已知问题
 

@@ -447,7 +447,9 @@ def real_recommender():
 
 @pytest.fixture(scope="module")
 def real_v3_recommender():
-    return Recommender.from_config()
+    # no request deadline: on a busy machine a slow request legitimately skips the ranker (deadline:ranker),
+    # which these path checks are not about (test_deadline_skips_prerank_and_ranker covers the deadline)
+    return Recommender.from_config(deadline_ms=1e6)
 
 
 @needs_bundle
@@ -488,9 +490,13 @@ def test_registered_serve_json_runs_the_v3_path(real_v3_recommender):
     slate = rec.recommend([3176, 16351, 17865, 17698], 10)
     assert len(slate.items) == 10 and len(set(slate.items)) == 10
     assert slate.fallbacks == [] and slate.fallback_level == 0
-    assert slate.model_versions["ranker"].startswith("ranker_v1@")
-    assert slate.model_versions["prerank"].startswith("prerank_v1@")
-    assert slate.model_versions["user_model"].startswith("user_model_idclip_v1_s2025/full@")
+    # versions name the artifacts serve.json registers (WS9 switches them at the freeze)
+    def name(stage):
+        return rec.cfg[stage]["path"].rstrip("/").rsplit("/", 1)[-1]
+
+    assert slate.model_versions["ranker"].startswith(name("ranker") + "@")
+    assert slate.model_versions["prerank"].startswith(name("prerank") + "@")
+    assert slate.model_versions["user_model"].startswith(name("user_model") + "/full@")
 
 
 @needs_bundle

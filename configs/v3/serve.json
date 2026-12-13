@@ -1,11 +1,11 @@
 {
   "_owner": "WS7",
-  "_note": "WS9 freezes this file. Design doc 9.2/9.3. Paths take shared:/output:/data: prefixes or are repo-relative. Each null stage takes its fallback (see src/mmrr/v3/serve.py). To switch on V3 modules: user_model = {\"path\": \"shared:artifacts/ws4/<name>\", \"fold\": null}; retrieval = {\"factory\": \"module:function\", \"config\": \"configs/v3/retrieval.json\"}; prerank / ranker = {\"factory\": \"module:function\", \"path\": \"shared:artifacts/...\"}. Without a ranker the fused fallback (user model + V2 DIN + pre-rank z-scores) ranks.",
+  "_note": "Frozen by WS9 (reports/v3/frozen_v3.json): the seed-2025 chain user_model_ws3_v2_s2025 + prerank_v2_s2025 (distilled from the ranker) + ranker_v2_s2025; configs/v3/release.json swaps all three to another seed for the seed runs. prerank_keep 100 (was 200): same validation accuracy (NDCG@10 before the slate rules 0.07863 vs 0.07846, after 0.07771 vs 0.07770, seed 2025) with the ranker stage P95 16 ms instead of 26 ms on the cloud container; the 200-candidate chain is a declared test control (v3_keep200). Design doc 9.2/9.3. Paths take shared:/output:/data: prefixes or are repo-relative. Each null stage takes its fallback (see src/mmrr/v3/serve.py). To switch on V3 modules: user_model = {\"path\": \"shared:artifacts/ws4/<name>\", \"fold\": null}; retrieval = {\"factory\": \"module:function\", \"config\": \"configs/v3/retrieval.json\"}; prerank / ranker = {\"factory\": \"module:function\", \"path\": \"shared:artifacts/...\"}. Without a ranker the fused fallback (user model + V2 DIN + pre-rank z-scores) ranks.",
   "k": 10,
   "history_len": 50,
   "slate": "configs/v3/slate.json",
   "user_model": {
-    "path": "shared:artifacts/ws4/user_model_idclip_v1_s2025",
+    "path": "shared:artifacts/ws4/user_model_ws3_v2_s2025",
     "fold": null
   },
   "retrieval": {
@@ -16,11 +16,11 @@
   },
   "prerank": {
     "factory": "mmrr.v3.prerank.serving:scorer",
-    "path": "shared:artifacts/ws5/prerank_v1"
+    "path": "shared:artifacts/ws5/prerank_v2_s2025"
   },
   "ranker": {
     "factory": "mmrr.v3.ranker.scoring:factory",
-    "path": "shared:artifacts/ws6/ranker_v1"
+    "path": "shared:artifacts/ws6/ranker_v2_s2025"
   },
   "v2": {
     "dataset": "microlens",
@@ -32,7 +32,7 @@
     "k": 400
   },
   "rrf_constant": 60,
-  "prerank_keep": 200,
+  "prerank_keep": 100,
   "deadline_ms": 45.0,
   "latency_budget_ms": 50.0,
   "torch_threads": 1

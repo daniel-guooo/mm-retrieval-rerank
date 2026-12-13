@@ -24,6 +24,8 @@
     {"name": "v3_mainline", "kind": "serve", "seed": 2025, "note": "frozen V3 chain, seed 2025 (headline)"},
     {"name": "v3_s2026", "kind": "serve", "seed": 2026, "note": "same chain, seed 2026 artifacts"},
     {"name": "v3_s2027", "kind": "serve", "seed": 2027, "note": "same chain, seed 2027 artifacts"},
+    {"name": "v3_keep200", "kind": "serve", "seed": 2025, "overrides": {"prerank_keep": 200},
+     "note": "mainline with 200 pre-ranked candidates instead of 100 (the setting before WS9)"},
     {"name": "v3_no_ranker", "kind": "serve", "seed": 2025, "overrides": {"ranker": null},
      "note": "ranker removed: WS7 fused fallback (user model + V2 DIN + pre-rank z-scores)"},
     {"name": "ws4_user_model", "kind": "user_model", "path": "shared:artifacts/ws4/user_model_ws3_v2_s2025",
