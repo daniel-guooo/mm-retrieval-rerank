@@ -183,6 +183,23 @@ def coarse_pick(n: int, target_index: int, order: np.ndarray, size: int, coarse_
     return pick, int(np.searchsorted(pick, target_index))
 
 
+def ws5_pool_rrf(cfg) -> dict:
+    """The pool's own RRF weighting (from its meta.json), checked against its validation scores."""
+    root = ws5_pool_dir(cfg)
+    config = json.loads((root / "meta.json").read_text(encoding="utf-8")).get("config") or {}
+    spec = {"constant": float(config.get("rrf_constant", 60)), "weights": dict(config.get("rrf_weights") or {})}
+    worst = 0.0
+    for i, row in enumerate(contracts.read_rows(root / "val" / "candidates.jsonl")):
+        if i >= 50:
+            break
+        calc = F.rrf_scores(row["route_ranks"], len(row["candidates"]), spec)
+        worst = max(worst, float(np.max(np.abs(calc - np.asarray(row["scores"], dtype=np.float64)))))
+    if worst > 1e-4:
+        raise contracts.ContractError(f"{cfg['pool_artifact']}: pool scores are not RRF {spec} of the route ranks "
+                                      f"(max diff {worst:.2e}); the serving ranker could not reproduce pool_score")
+    return spec
+
+
 def ws5_pool_dir(cfg) -> Path:
     root = paths.artifact_dir("WS5", cfg["pool_artifact"])
     contracts.verify_published(root)
@@ -438,6 +455,7 @@ def prepare(cfg: dict, output: Path, *, folds=range(5), workers: int = 4, limit:
             "routes": list(lay.routes),
             "pool": cfg["pool"], "user_model": cfg["user_model"], "history_len": cfg["history_len"],
             "candidates_per_group": cfg["candidates_per_group"], "limit": limit,
+            "pool_rrf": ws5_pool_rrf(cfg) if cfg["pool"] == "ws5" else None,
             "jobs": jobs_stats, "files": {name: sha256(groups / name) for name in files},
             "inputs": {"queries_meta.json": sha256(paths.queries_dir() / "meta.json"),
                        "item_ids_sha256": _item_ids_hash(store),

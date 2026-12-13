@@ -280,7 +280,7 @@ def checkpoint(model: RankerNet, cfg: dict, meta: dict, item_ids: np.ndarray) ->
     """Serving checkpoint: only the full content table is kept (fold tables are training-only)."""
     state = {k: v.detach().cpu() for k, v in model.state_dict().items() if k != "content"}
     blob = {"state": state, "config": cfg, "features": meta["features"], "groups": meta["groups"],
-            "routes": meta["routes"],
+            "routes": meta["routes"], "pool_rrf": meta.get("pool_rrf"),
             "item_ids": torch.tensor(np.asarray(item_ids, dtype=np.int64)),
             "mean": model.mean.detach().cpu().clone(), "std": model.std.detach().cpu().clone()}
     if model.content is not None:

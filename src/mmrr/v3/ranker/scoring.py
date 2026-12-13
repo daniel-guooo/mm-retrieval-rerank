@@ -52,16 +52,23 @@ class RankerScorer:
             user_model = _user_model(self.config, self.side, None)
         self.user_model = user_model
         self.reuse_state = reuse_state   # only when the caller's state comes from the ranker's own user model
+        # WS5-pool models: pool_score is recomputed from route ranks with the training pool's RRF weights
+        self.pool_rrf = None
+        if self.config.get("pool") == "ws5":
+            self.pool_rrf = blob.get("pool_rrf") or F.DEFAULT_POOL_RRF
 
-    @staticmethod
-    def _row(history, pool) -> dict:
+    def _row(self, history, pool) -> dict:
         if isinstance(pool, dict):
-            return {**pool, "history": list(history)}
-        items = list(pool.items)
-        return {"query_id": "", "user": "", "history": list(history), "candidates": items,
-                "scores": list(getattr(pool, "scores", None) or [0.0] * len(items)),
-                "route_scores": getattr(pool, "route_scores", None) or {},
-                "route_ranks": getattr(pool, "route_ranks", None) or {}}
+            row = {**pool, "history": list(history)}
+        else:
+            items = list(pool.items)
+            row = {"query_id": "", "user": "", "history": list(history), "candidates": items,
+                   "scores": list(getattr(pool, "scores", None) or [0.0] * len(items)),
+                   "route_scores": getattr(pool, "route_scores", None) or {},
+                   "route_ranks": getattr(pool, "route_ranks", None) or {}}
+        if self.pool_rrf is not None:
+            row["scores"] = F.rrf_scores(row["route_ranks"], len(row["candidates"]), self.pool_rrf).tolist()
+        return row
 
     def _state_slice(self, state, index):
         """The caller's user-model state for some requests, when it can stand in for re-encoding here."""
