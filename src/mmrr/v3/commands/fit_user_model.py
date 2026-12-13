@@ -63,17 +63,25 @@ def run(args):
     write_run_config(directory, cfg, args.seed)
     start = time.perf_counter()
     status = {}
+    blocked = False
     for fold in requested_folds(args.fold, cfg["folds"]):
         remaining = args.max_minutes - (time.perf_counter() - start) / 60
-        if remaining <= 0.5:
+        # folds run strictly in order: a paused fold (or an unfinished full model, whose best epoch caps
+        # the folds) leaves the rest pending, so no fold starts early with the wrong epoch cap
+        if blocked or remaining <= 0.5:
             status[fold_name(fold)] = "pending"
             continue
         cap = None
         if fold is not None:
             cap = args.fold_epochs or full_best_epoch(directory)
+            if cap is None and (directory / "full").exists():
+                status[fold_name(fold)] = "pending"      # wait for the full model's best epoch
+                blocked = True
+                continue
         trainer = Trainer(cfg, args.seed, fold, directory / fold_name(fold), threads=args.threads,
                           device=args.device, queries_dir=args.queries_dir, clip_dir=args.clip_dir,
                           max_epochs=cap)
         status[fold_name(fold)] = trainer.run(remaining - 0.25)
+        blocked = status[fold_name(fold)] == "paused"
     print(json.dumps({"run_dir": str(directory), "status": status}))
     return 0 if all(v in ("done", "exists") for v in status.values()) else PAUSED
