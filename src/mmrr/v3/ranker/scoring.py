@@ -7,6 +7,7 @@ import math
 from collections import Counter
 from pathlib import Path
 from time import perf_counter
+from types import SimpleNamespace
 
 import numpy as np
 import torch
@@ -60,8 +61,16 @@ class RankerScorer:
                 "route_scores": getattr(pool, "route_scores", None) or {},
                 "route_ranks": getattr(pool, "route_ranks", None) or {}}
 
+    def _state_slice(self, state, index):
+        """The caller's user-model state for some requests, when it can stand in for re-encoding here."""
+        if state is None or self.config.get("user_model") != "ws4" or not hasattr(state, "short"):
+            return None
+        return SimpleNamespace(short=np.asarray(state.short)[index], interests=np.asarray(state.interests)[index],
+                               histories=[state.histories[i] for i in index])
+
     @torch.inference_mode()
-    def score_rows(self, rows: list[dict]) -> list[np.ndarray]:
+    def score_rows(self, rows: list[dict], state=None) -> list[np.ndarray]:
+        """Scores per candidate row; ``state``: the WS4 UserState of these rows (skips re-encoding)."""
         out = [None] * len(rows)
         by_width: dict[int, list[int]] = {}
         for i, row in enumerate(rows):
@@ -76,7 +85,8 @@ class RankerScorer:
             arrays = build_arrays(batch, [np.arange(width)] * len(batch), [-1] * len(batch), self.side,
                                   self.behavior, self.user_model, [r["history"] for r in batch],
                                   [len(r["history"]) for r in batch], -1, [True] * len(batch),
-                                  self.config["history_len"], width, self.layout)
+                                  self.config["history_len"], width, self.layout,
+                                  user_state=self._state_slice(state, index))
             feats = select(arrays["features"], self.layout, self.model_layout)  # ... and fed in the model's order
             logits = self.model(torch.from_numpy(to_rows(self.side.item_ids, arrays["history"])),
                                 torch.from_numpy(to_rows(self.side.item_ids, arrays["candidates"])),
@@ -86,7 +96,7 @@ class RankerScorer:
         return out
 
     def score(self, state, pools) -> list[np.ndarray]:
-        return self.score_rows([self._row(h, p) for h, p in zip(state.histories, pools, strict=True)])
+        return self.score_rows([self._row(h, p) for h, p in zip(state.histories, pools, strict=True)], state)
 
 
 def v2_din_ranks() -> dict:
@@ -240,6 +250,11 @@ def benchmark_latency(model_path: Path, pool_rows: list[dict], n: int, *, candid
     previous = torch.get_num_threads()
     torch.set_num_threads(1)
     try:
+        from threadpoolctl import threadpool_limits   # numpy BLAS to one thread as well
+    except ImportError:  # pragma: no cover
+        threadpool_limits = None
+    limits = threadpool_limits(1) if threadpool_limits else None
+    try:
         scorer = RankerScorer(model_path)
         queries = contracts.read_queries(paths.queries_dir() / "val.parquet").set_index("user")
         sample = np.linspace(0, len(pool_rows) - 1, min(n + warmup, len(pool_rows)), dtype=int)
@@ -252,19 +267,32 @@ def benchmark_latency(model_path: Path, pool_rows: list[dict], n: int, *, candid
             for key in ("route_ranks", "route_scores"):
                 row[key] = {r: v[:candidates] for r, v in row[key].items()}
             rows.append(row)
-        total, model_only = [], []
-        for i, row in enumerate(rows):
+        reuse = scorer.config.get("user_model") == "ws4"
+        total, encode = [], []
+        for row in rows:
+            state = None
+            if reuse:   # serving encodes the user once per request before retrieval and passes it on
+                start = perf_counter()
+                rows_ = scorer.side.rows(F.pack_histories([row["history"]], scorer.config["history_len"]))
+                state = scorer.user_model.model.encode(scorer.user_model.histories(rows_))
+                encode.append(perf_counter() - start)
             start = perf_counter()
-            scorer.score_rows([row])
+            scorer.score_rows([row], state)
             total.append(perf_counter() - start)
+
         def pct(values, q):
             return float(np.percentile(np.asarray(values[warmup:]) * 1000, q))
         out = {"candidates": candidates, "n_requests": len(rows) - warmup, "threads": 1,
-               "p50_ms": pct(total, 50), "p95_ms": pct(total, 95)}
+               "p50_ms": pct(total, 50), "p95_ms": pct(total, 95),
+               "user_state": "reused from serving" if reuse else "computed by the ranker"}
+        if encode:
+            out.update(encode_p50_ms=pct(encode, 50), encode_p95_ms=pct(encode, 95))
         log(json.dumps({"latency": out}))
         return out
     finally:
         torch.set_num_threads(previous)
+        if limits is not None:
+            limits.unregister()
 
 
 def run_record(run_id: str, report: dict, cfg: dict, artifact_dir: str, seed: int) -> dict:

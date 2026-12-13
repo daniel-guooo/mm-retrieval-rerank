@@ -419,3 +419,57 @@ def test_teacher_scores_follow_pool_columns(tmp_path, monkeypatch):
     with np.load(path) as out:
         assert out["scores"].shape == (7, width) and list(out["query_id"]) == [str(q) for q in data["query_id"][:7]]
         assert np.isneginf(out["scores"][0, -3:]).all() and np.isfinite(out["scores"][1]).all()
+
+
+def test_user_model_id_width_survives_checkpoint(tmp_path, monkeypatch):
+    from mmrr.v3.ranker import user_signals
+
+    store = FakeStore()
+    groups = tmp_path / "groups"
+    groups.mkdir()
+    write_groups(groups, store, np.random.default_rng(9))
+    monkeypatch.setattr(user_signals, "id_initialisation",
+                        lambda item_ids, artifact: torch.randn(len(item_ids) + F.ROW_OFFSET, 24) * 0.1)
+    cfg = settings.load(overrides={"model": {"item_id": "user_model"},
+                                   "training": {"epochs": 1, "batch_groups": 16, "threads": 1}})
+    fit(cfg, groups, tmp_path / "run", store=store, log=lambda *_: None)
+    model, _ = load_checkpoint(tmp_path / "run" / "best.pt")
+    assert model.id_emb.weight.shape[1] == 24
+
+
+def test_ws4_signals_reuse_the_serving_state():
+    from mmrr.v3.ranker.user_signals import WS4UserModel
+
+    store = FakeStore()
+    side = F.ItemSide.from_store(store, None)
+    items = np.random.default_rng(3).normal(size=(N_ITEMS, 8)).astype(np.float32)
+
+    class State:
+        def __init__(self, histories):
+            self.histories = histories
+            self.short = np.stack([items[[h - 10 for h in hist]].mean(0) for hist in histories])
+            self.interests = np.stack([items[[h - 10 for h in hist]][:1].repeat(2, 0) for hist in histories])
+
+    class Fake:
+        item_ids = store.item_ids
+        calls = 0
+
+        def encode(self, histories):
+            Fake.calls += 1
+            return State(histories)
+
+        def score_all(self, state, exclude_history=True):
+            return state.short @ items.T
+
+        def item_embeddings(self):
+            return items
+
+    um = WS4UserModel(Fake(), store.item_ids)
+    history_rows = side.rows(np.array([[-1, 10, 11], [-1, -1, 12]]))
+    cand_rows = side.rows(np.array([[20, 21], [22, 23]]))
+    fresh = um.signals(history_rows, cand_rows)
+    assert Fake.calls == 1
+    reused = um.signals(history_rows, cand_rows, state=State([[10, 11], [12]]))
+    assert Fake.calls == 1
+    assert np.allclose(fresh[0], reused[0]) and np.allclose(fresh[1], reused[1])
+    assert np.allclose(fresh[0], Fake().score_all(State([[10, 11], [12]])), atol=1e-5)

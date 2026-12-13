@@ -277,8 +277,12 @@ def load_checkpoint(path: Path) -> tuple[RankerNet, dict]:
     cfg = blob["config"]
     content = blob.get("content_full")
     n_rows = len(blob["item_ids"]) + F.ROW_OFFSET
+    id_weight = blob["state"].get("id_emb.weight")
+    model_cfg = dict(cfg["model"])
+    if id_weight is not None:   # user-model initialisation fixes the ID width at the user model's
+        model_cfg["id_dim"] = int(id_weight.shape[1])
     model = RankerNet(n_rows=n_rows, content=None if content is None else content[None], mean=blob["mean"],
-                      std=blob["std"], groups=blob["groups"], features=blob["features"], **cfg["model"])
+                      std=blob["std"], groups=blob["groups"], features=blob["features"], **model_cfg)
     blob.setdefault("routes", ["clip", "covisit", "transition"])
     state = dict(blob["state"])
     if content is not None:

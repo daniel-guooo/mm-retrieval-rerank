@@ -74,7 +74,7 @@ class ShardWriter:
 
 
 def build_arrays(rows, picks, targets, side, behavior, user_model, histories, full_lens, fold, is_last,
-                 history_len: int, width: int, lay: Layout = V2) -> dict:
+                 history_len: int, width: int, lay: Layout = V2, user_state=None) -> dict:
     """Assemble one batch of groups. rows: pool rows; picks: candidate indices per row."""
     B = len(rows)
     candidates = np.full((B, width), -1, dtype=np.int64)
@@ -84,7 +84,8 @@ def build_arrays(rows, picks, targets, side, behavior, user_model, histories, fu
         padded_picks.append(np.concatenate([pick, np.full(width - len(pick), pick[-1] if len(pick) else 0)]))
     hist = F.pack_histories(histories, history_len)
     feats = F.candidate_features(side, behavior, user_model, side.rows(hist), side.rows(candidates),
-                                 F.route_block(rows, padded_picks, lay.routes), np.asarray(full_lens), lay)
+                                 F.route_block(rows, padded_picks, lay.routes), np.asarray(full_lens), lay,
+                                 user_state=user_state)
     feats[candidates < 0] = 0.0
     return {
         "query_id": np.asarray([r["query_id"] for r in rows]),

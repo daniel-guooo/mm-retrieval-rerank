@@ -115,8 +115,8 @@ class ContentUserModel:
     def __init__(self, side: ItemSide):
         self.side = side
 
-    def signals(self, history_rows: np.ndarray, cand_rows: np.ndarray):
-        """(B, N) catalog scores and (B, C) best-interest scores (None: no interest head)."""
+    def signals(self, history_rows: np.ndarray, cand_rows: np.ndarray, state=None):
+        """(B, N) catalog scores and (B, C) best-interest scores (None: no interest head); ``state`` unused."""
         vectors = self.side.aligned
         mask = history_rows > UNKNOWN
         age = (history_rows.shape[1] - 1 - np.arange(history_rows.shape[1]))[None, :]
@@ -172,11 +172,12 @@ def route_block(rows, picks, routes=V2.routes) -> np.ndarray:
 
 def candidate_features(side: ItemSide, behavior, user_model, history_rows: np.ndarray,
                        cand_rows: np.ndarray, routes: np.ndarray, full_history_len: np.ndarray,
-                       layout: Layout = V2) -> np.ndarray:
+                       layout: Layout = V2, user_state=None) -> np.ndarray:
     """Dense (B, C, F) features in ``layout.features`` order.
 
     history_rows (B, L) right-aligned model rows (PAD = 0); cand_rows (B, C) model rows;
-    routes (B, C, 11) from ``route_block``; behavior = the fold's V2 BehaviorIndex (or None).
+    routes (B, C, 11) from ``route_block``; behavior = the fold's V2 BehaviorIndex (or None);
+    user_state: an already-encoded user-model state for these B requests (serving), else encoded here.
     """
     B, C = cand_rows.shape
     out = np.zeros((B, C, len(layout.features)), dtype=np.float32)
@@ -188,7 +189,8 @@ def candidate_features(side: ItemSide, behavior, user_model, history_rows: np.nd
     n_hist = np.maximum(mask.sum(axis=1), 1)
 
     # user-model signals: logit, catalog rank percentile, best interest
-    scores, interests = user_model.signals(history_rows, cand_rows)
+    scores, interests = (user_model.signals(history_rows, cand_rows) if user_state is None
+                         else user_model.signals(history_rows, cand_rows, state=user_state))
     seen = history_rows[mask] - ROW_OFFSET
     seen_b = np.nonzero(mask)[0]
     scores[seen_b, seen] = -np.inf

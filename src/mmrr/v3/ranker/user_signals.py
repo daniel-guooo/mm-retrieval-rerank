@@ -28,6 +28,7 @@ class WS4UserModel:
             raise contracts.ContractError("user model and item store use different item ids")
         self.model = model
         self.item_ids = np.asarray(item_ids)
+        self.items = np.ascontiguousarray(model.item_embeddings(), dtype=np.float32)   # (N, d), read once
 
     @classmethod
     def load(cls, fold: int | None, item_ids: np.ndarray, artifact: str | None = None) -> "WS4UserModel":
@@ -41,13 +42,15 @@ class WS4UserModel:
     def histories(self, history_rows: np.ndarray) -> list[list[int]]:
         return [[int(self.item_ids[r - F.ROW_OFFSET]) for r in row if r >= F.ROW_OFFSET] for row in history_rows]
 
-    def signals(self, history_rows: np.ndarray, cand_rows: np.ndarray):
-        state = self.model.encode(self.histories(history_rows))
-        scores = self.model.score_all(state, exclude_history=False)
+    def signals(self, history_rows: np.ndarray, cand_rows: np.ndarray, state=None):
+        """(B, N) catalog scores (= ``score_all(state, exclude_history=False)``) and (B, C) best-interest
+        scores. ``state``: the request's UserState when the caller already encoded it (serving)."""
+        if state is None:
+            state = self.model.encode(self.histories(history_rows))
+        scores = np.asarray(state.short, dtype=np.float32) @ self.items.T
         cand = np.clip(cand_rows - F.ROW_OFFSET, 0, len(self.item_ids) - 1)
-        items = self.model.item_embeddings()[cand]                       # (B, C, d)
-        interest = np.einsum("bkd,bcd->bkc", state.interests, items).max(axis=1)
-        return scores.astype(np.float32), interest.astype(np.float32)
+        interest = np.einsum("bkd,bcd->bkc", state.interests, self.items[cand]).max(axis=1)
+        return scores.astype(np.float32, copy=False), interest.astype(np.float32)
 
 
 def id_initialisation(item_ids: np.ndarray, artifact: str | None = None) -> "torch.Tensor":  # noqa: F821

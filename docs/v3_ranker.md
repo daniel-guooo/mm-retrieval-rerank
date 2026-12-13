@@ -35,20 +35,33 @@
 source scripts/v3/setup_env.sh
 python scripts/pipeline.py v3-prepare-queries
 
-# 1. 训练组 + 固定验证池（4 进程约 13 分钟；断点：已完成的折会跳过）
-python scripts/pipeline.py v3-prepare-ranker --run groups-v2pool-ws4 --set 'user_model="ws4"'
+# 1. 训练组 + 固定验证池（断点：已完成的折会跳过）
+#    WS5 pool_v1：每组 = 目标 + 粗排前 150 + 余下随机 49；验证集保留全部 650 个候选
+python scripts/pipeline.py v3-prepare-ranker --run groups-ws5pool-ws4-seq --workers 2 \
+  --set 'pool="ws5"' --set 'user_model="ws4"' --set 'coarse="seq"'      # coarse="prerank" 用 WS5 prerank_v1
 
 # 2. 训练（每轮写 last.pt，可续跑；--max-epochs-now 控制单次调用轮数；--device cuda 用于 EC2）
-python scripts/pipeline.py v3-fit-ranker --groups groups-v2pool-ws4 --run ws6-main-s2025 --set 'user_model="ws4"'
+python scripts/pipeline.py v3-fit-ranker --groups groups-ws5pool-ws4-seq --run ws6-ws5pool-s2025 \
+  --set 'pool="ws5"' --set 'user_model="ws4"' --set 'coarse="seq"' --set 'model.item_id="user_model"'
 
-# 3. 验证集打分、与 V2 DIN 配对比较、延迟、运行记录、发布
-python scripts/pipeline.py v3-score-ranker --run ws6-main-s2025 --groups groups-v2pool-ws4 \
-  --record ws6-main-s2025 --publish ranker_v2pool_v1
+# 3. 验证集打分（全 650 + prerank 前 200 + seq 前 200 三个视角，scores.jsonl 用第一个粗排视角）、
+#    与 V2 DIN 配对比较、200 候选单线程延迟、运行记录、发布
+python scripts/pipeline.py v3-score-ranker --run ws6-ws5pool-s2025 --groups groups-ws5pool-ws4-seq \
+  --record ws6-ws5pool-s2025 --publish ranker_v1
+
+# 4. 给 WS5 粗排蒸馏的教师分数（与 pool_v1 的行、候选列逐位对齐）：
+#    交叉拟合：先训 5 个去掉第 k 折的 ranker（--set 'training.exclude_folds=[k]'，run 名 <prefix>-fold{k}）
+python scripts/pipeline.py v3-ranker-teacher --run ws6-ws5pool-s2025 --groups groups-ws5pool-ws4-seq \
+  --fold-runs ws6-ws5pool-xfit
 ```
+
+V2 Top-400 池（WS5 到位前的开发池，也是 G2 第一条「同一 V2 池上和 V2 DIN 比」的口径）：
+`v3-prepare-ranker --run groups-v2pool-ws4 --set 'user_model="ws4"'`，训练、打分同上去掉 `pool` 覆盖。
 
 - `--set key=JSON` 覆盖配置，点号表示嵌套，例如 `--set model.arch='"concat"'`、`--set hardness_alpha=0`、
   `--set 'model.drop_groups=["route"]'`、`--set training.data='"last_prefix"'`、`--set model.history_cap=5`。
 - 同一个 run id 续跑时配置必须一致（`last.pt` 记录配置哈希）。
+- `pool_k`（采样校正用的池大小）随 `pool` 自动取 400 / 650。
 - `pool="v2_top400"` 是 WS5 `pool_v1` 发布前的替身：训练池按折用 V2 代码重新生成，验证池就是 V2 冻结版验证文件本身，
   所以和 V2 DIN 是同一批候选上的配对比较。
 
@@ -57,7 +70,9 @@ python scripts/pipeline.py v3-score-ranker --run ws6-main-s2025 --groups groups-
 `$MMRR_OUTPUT_ROOT/v3/ranker/<run>/`：`best.pt`（服务用检查点，只含 full 内容表）、`last.pt`（续跑）、`train_log.json`、
 `scores.jsonl`（契约 `validate_score_row`，候选顺序与输入池一致）、`ranks.jsonl`（可直接给 `v3-compare --variant`）、`metrics.json`。
 
-发布到 `$MMRR_SHARED_ROOT/artifacts/ws6/<name>/`：`model.pt`、`config.json`、`scores.jsonl`、`ranks.jsonl`、`metrics.json`、`train_log.json`、`meta.json`。
+发布到 `$MMRR_SHARED_ROOT/artifacts/ws6/<name>/`：`model.pt`、`config.json`、`scores.jsonl`、`ranks.jsonl`、`metrics.json`、`train_log.json`、`meta.json`，
+有教师分数时还有 `teacher/val/scores.npz`（query_id、candidates (n,650)、scores (n,650)，-inf 为填充）和
+`teacher/train/fold{k}_scores.npz`（query_id、scores，与 pool_v1 `train/fold{k}.npz` 对齐）及 `teacher/teacher.json`（是否交叉拟合）。
 
 ## 读取与服务
 
