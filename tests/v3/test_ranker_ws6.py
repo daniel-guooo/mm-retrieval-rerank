@@ -523,3 +523,20 @@ def test_exposure_report_buckets_and_coverage():
     assert b["0"] == {"n": 1, "HR@10": 1.0} and b["1-10"]["HR@10"] == 1.0
     assert b["11-100"]["HR@10"] == 0.0 and b[">100"]["HR@10"] == 0.0
     assert out["lowfreq_HR@10"] == 1.0
+
+
+def test_decomposition_counts_new_kept_dropped_on_a_ws5_pool():
+    from mmrr.v3.ranker.scoring import decomposition
+
+    routes = ("seq", "cf")
+    rows = [{"user": "a", "target_rank": 3, "route_ranks": {"seq": [1, 2, 5], "cf": [None, None, None]}},
+            {"user": "b", "target_rank": 600, "route_ranks": {"seq": [None] * 600, "cf": [None] * 599 + [4]}},
+            {"user": "c", "target_rank": 20, "route_ranks": {"seq": [1] * 20, "cf": [2] * 20}},
+            {"user": "d", "target_rank": None, "route_ranks": {}}]
+    ours = {"a": 2, "b": 7, "c": 40, "d": None}
+    v2 = {"a": 1, "b": None, "c": 5, "d": 3}
+    out = decomposition(rows, ours, v2, routes)
+    assert out["totals"] == {"targets": 3, "kept": 1, "new": 1, "dropped": 1}
+    assert out["by_pool_rank"][">400"] == {"targets": 1, "new": 1}
+    assert out["by_route"]["cf"] == {"targets": 2, "new": 1, "dropped": 1}
+    assert out["by_routes"]["seq+cf"] == {"targets": 1, "dropped": 1}

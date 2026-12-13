@@ -20,7 +20,7 @@ from mmrr.v3.ranker.groups import V2_VAL_POOL, build_arrays
 from mmrr.v3.ranker.settings import from_checkpoint, layout, select
 from mmrr.v3.ranker.train import Tensors, load_checkpoint, predict, ranks_with_ties, to_rows
 
-POOL_BUCKETS = ((1, 10), (11, 50), (51, 100), (101, 200), (201, 400))
+POOL_BUCKETS = ((1, 10), (11, 50), (51, 100), (101, 200), (201, 400), (401, None))
 
 
 class RankerScorer:
@@ -31,7 +31,7 @@ class RankerScorer:
     behaviour statistics and user model. CPU only.
     """
 
-    def __init__(self, checkpoint: Path, *, store=None, behavior=None, user_model=None):
+    def __init__(self, checkpoint: Path, *, store=None, behavior=None, user_model=None, reuse_state: bool = True):
         from mmrr.behavior import BehaviorIndex
         from mmrr.data.loaders import read_interactions
         from mmrr.v3.items.store import ItemStore
@@ -51,6 +51,7 @@ class RankerScorer:
 
             user_model = _user_model(self.config, self.side, None)
         self.user_model = user_model
+        self.reuse_state = reuse_state   # only when the caller's state comes from the ranker's own user model
 
     @staticmethod
     def _row(history, pool) -> dict:
@@ -64,7 +65,8 @@ class RankerScorer:
 
     def _state_slice(self, state, index):
         """The caller's user-model state for some requests, when it can stand in for re-encoding here."""
-        if state is None or self.config.get("user_model") != "ws4" or not hasattr(state, "short"):
+        if (state is None or not self.reuse_state or self.config.get("user_model") != "ws4"
+                or not hasattr(state, "short")):
             return None
         return SimpleNamespace(short=np.asarray(state.short)[index], interests=np.asarray(state.interests)[index],
                                histories=[state.histories[i] for i in index])
@@ -107,7 +109,7 @@ def v2_din_ranks() -> dict:
 
 def decomposition(rows: list[dict], ours: dict, v2: dict, routes=layout("v2_top400").routes) -> dict:
     """Top-10 hits new / kept / dropped vs V2 DIN, by target's original routes and pool-rank bucket."""
-    table: dict = {"by_routes": {}, "by_pool_rank": {}}
+    table: dict = {"by_routes": {}, "by_route": {}, "by_pool_rank": {}}
     totals = Counter()
     for row in rows:
         pool_rank = row["target_rank"]
@@ -117,10 +119,12 @@ def decomposition(rows: list[dict], ours: dict, v2: dict, routes=layout("v2_top4
         b = ours[str(row["user"])]
         a_hit, b_hit = a is not None and a <= 10, b is not None and b <= 10
         kind = "kept" if a_hit and b_hit else "new" if b_hit else "dropped" if a_hit else None
-        hit_routes = "+".join(r for r in routes if (row["route_ranks"].get(r) or [None] * pool_rank)[pool_rank - 1]
-                              is not None) or "rrf_only"
-        bucket = next(f"{lo}-{hi}" for lo, hi in POOL_BUCKETS if lo <= pool_rank <= hi)
-        for key, value in (("by_routes", hit_routes), ("by_pool_rank", bucket)):
+        hit = [r for r in routes if (row["route_ranks"].get(r) or [None] * pool_rank)[pool_rank - 1] not in (None, 0)]
+        hit_routes = "+".join(hit) or "rrf_only"
+        bucket = next((f"{lo}-{hi}" if hi else f">{lo - 1}") for lo, hi in POOL_BUCKETS
+                      if lo <= pool_rank and (hi is None or pool_rank <= hi))
+        cells = [("by_routes", hit_routes), ("by_pool_rank", bucket)] + [("by_route", r) for r in hit]
+        for key, value in cells:   # by_route: a target counts once for every route that retrieved it
             cell = table[key].setdefault(value, Counter())
             cell["targets"] += 1
             if kind:
@@ -357,7 +361,28 @@ def factory(spec: dict, context=None) -> RankerScorer:
     if (root / "MANIFEST.json").is_file():
         contracts.verify_published(root)
     store = getattr(context, "extra", {}).get("item_store") if context is not None else None
-    return RankerScorer(root / "model.pt", store=store)
+    model_path = root / "model.pt"
+    serving_model = getattr(context, "user_model", None)
+    blob_cfg = torch.load(model_path, map_location="cpu", weights_only=False)["config"]
+    if blob_cfg.get("user_model") == "ws4" and serving_model is not None and same_user_model(serving_model, blob_cfg):
+        # the serving WS4 model is the one the ranker was trained with: share it and its per-request state
+        from mmrr.v3.ranker.user_signals import WS4UserModel
+
+        return RankerScorer(model_path, store=store,
+                            user_model=WS4UserModel(serving_model, np.asarray(serving_model.item_ids)))
+    return RankerScorer(model_path, store=store, reuse_state=False)
+
+
+def same_user_model(model, cfg: dict) -> bool:
+    """Whether a loaded WS4 UserModel is the full model of the ranker's ``user_model_artifact``."""
+    from mmrr.v3.ranker.user_signals import artifact_root
+    from mmrr.v3.user_model.api import _fold_dir
+
+    try:
+        expected = _fold_dir(artifact_root(cfg.get("user_model_artifact")), None)
+        return getattr(model, "fold", None) is None and Path(model.directory).resolve() == expected.resolve()
+    except Exception:  # noqa: BLE001 - unknown model: do not share
+        return False
 
 
 def publish_run(run_dir: Path, name: str, note: str = "") -> Path:
