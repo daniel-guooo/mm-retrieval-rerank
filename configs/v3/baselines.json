@@ -6,11 +6,11 @@
     "pop": {},
     "itemknn": {
       "alpha": 0.5,
-      "shrink": 10.0,
+      "shrink": 50.0,
       "neighbors": 0,
       "window": 0,
-      "forward": 0.0,
-      "decay": 1.0,
+      "forward": 1.0,
+      "decay": 0.8,
       "pop_weight": 0.0
     },
     "gru4rec": {
@@ -20,7 +20,7 @@
       "layers": 1,
       "heads": 1,
       "ffn": 1,
-      "dropout": 0.2,
+      "dropout": 0.5,
       "lr": 0.003,
       "weight_decay": 0.0,
       "batch_size": 128,
@@ -39,7 +39,7 @@
       "layers": 2,
       "heads": 2,
       "ffn": 4,
-      "dropout": 0.2,
+      "dropout": 0.3,
       "lr": 0.003,
       "weight_decay": 0.01,
       "batch_size": 128,
@@ -58,7 +58,7 @@
       "layers": 2,
       "heads": 2,
       "ffn": 4,
-      "dropout": 0.2,
+      "dropout": 0.3,
       "lr": 0.003,
       "weight_decay": 0.01,
       "batch_size": 128,
@@ -85,7 +85,7 @@
       "patience": 4,
       "warmup_epochs": 0.5,
       "negatives": 0,
-      "mask_prob": 0.3,
+      "mask_prob": 0.5,
       "last_mask_prob": 0.2,
       "mask_seen": true
     },
@@ -96,7 +96,7 @@
       "layers": 2,
       "heads": 2,
       "ffn": 1,
-      "dropout": 0.2,
+      "dropout": 0.5,
       "lr": 0.003,
       "weight_decay": 0.01,
       "batch_size": 128,
@@ -199,10 +199,6 @@
           "dim": 128
         },
         {
-          "dim": 128,
-          "dropout": 0.3
-        },
-        {
           "layers": 2
         }
       ]
@@ -246,6 +242,10 @@
         },
         {
           "layers": 1
+        },
+        {
+          "dropout": 0.3,
+          "mask_seen": false
         }
       ]
     },
@@ -362,11 +362,6 @@
         {
           "dim": 128,
           "heads": 4
-        },
-        {
-          "dim": 128,
-          "heads": 4,
-          "dropout": 0.3
         },
         {
           "layers": 4
