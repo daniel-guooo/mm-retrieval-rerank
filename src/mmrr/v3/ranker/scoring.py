@@ -150,12 +150,24 @@ def validation_rows(cfg: dict) -> list[dict]:
     return list(contracts.read_rows(paths.shared_root() / V2_VAL_POOL))
 
 
-def coarse_keep(cfg: dict, rows: list[dict], width: int, keep: int) -> np.ndarray:
-    """(n, width) mask of the candidates the coarse stage would pass on (top ``keep``)."""
+def coarse_view(cfg: dict, name: str) -> dict:
+    """Config of one coarse view: ``seq``, ``pool``, ``prerank`` (the model's own ``prerank_artifact``) or the
+    name of another published WS5 prerank artifact (e.g. ``prerank_v2_s2025``)."""
+    if name in ("seq", "pool", "prerank"):
+        return {**cfg, "coarse": name}
+    if not (paths.artifact_dir("WS5", name) / "MANIFEST.json").is_file():
+        raise contracts.ContractError(f"unknown coarse view {name!r}: not seq/pool/prerank nor a published WS5 artifact")
+    return {**cfg, "coarse": "prerank", "prerank_artifact": name}
+
+
+def coarse_keep(cfg: dict, rows: list[dict], width: int, keep: int, *, with_rank: bool = False):
+    """(n, width) mask of the candidates the coarse stage would pass on (top ``keep``); with ``with_rank``
+    also their 1-based coarse positions (0 = not passed on)."""
     from mmrr.v3.ranker.groups import coarse_order, prerank_aligned, ws5_coarse_scores
 
     pre = ws5_coarse_scores(cfg, None)
     mask = np.zeros((len(rows), width), dtype=bool)
+    position = np.zeros((len(rows), width), dtype=np.int32)
     for b, row in enumerate(rows):
         n = len(row["candidates"])
         seq = np.array([0 if r is None else r for r in (row.get("route_ranks") or {}).get("seq") or [0] * n])
@@ -166,7 +178,8 @@ def coarse_keep(cfg: dict, rows: list[dict], width: int, keep: int) -> np.ndarra
         if scores is not None:
             order = order[np.isfinite(scores[order])]
         mask[b, order[:keep]] = True
-    return mask
+        position[b, order[:keep]] = np.arange(1, len(order[:keep]) + 1)
+    return (mask, position) if with_rank else mask
 
 
 def summarise_ranks(data, ranks, retrieval, by_user, routes, v2) -> dict:
@@ -250,18 +263,19 @@ def export_validation(model_path: Path, groups_dir: Path, output: Path, *, bench
     report = {"pool": cfg["pool"], "full_pool": summarise_ranks(
         data, full_ranks, retrieval_full, by_user, lay.routes, v2)}
     report["full_pool"]["exposure"] = exposure_report(data, logits, full_ranks, targets_raw)
-    view = "full_pool"
+    view, retrieval = "full_pool", retrieval_full
     if keep and cfg["pool"] == "ws5":
         # coarse views: what the ranker sees in the V3 chain. The first listed is the headline view
         # (WS5 prerank when published, else the seq-route order) and is the one written to scores.jsonl.
         views = list(coarse or ([c for c in ("prerank", "seq") if c != "prerank" or prerank_published(cfg)]))
         full_logits, full_target = logits, target
         for name in views[::-1]:
-            mask = coarse_keep({**cfg, "coarse": name}, rows, full_logits.shape[1], keep)
+            mask, position = coarse_keep(coarse_view(cfg, name), rows, full_logits.shape[1], keep, with_rank=True)
             logits = np.where(mask, full_logits, -np.inf)
             target = np.where((full_target >= 0) & mask[np.arange(len(full_target)), np.maximum(full_target, 0)],
                               full_target, -1)
-            retrieval = [None if t < 0 else int(t) + 1 for t in target]
+            # retrieval rank in a coarse view = the target's coarse position (Recall@k = coarse recall)
+            retrieval = [None if t < 0 else int(position[b, t]) for b, t in enumerate(target)]
             view = f"{name}_top{keep}"
             view_ranks = ranks_with_ties(logits, data["candidates"], target)
             report[view] = summarise_ranks(data, view_ranks, retrieval, by_user, lay.routes, v2)
@@ -279,7 +293,6 @@ def export_validation(model_path: Path, groups_dir: Path, output: Path, *, bench
                    "target_rank": ranks[b]}
 
     contracts.write_rows(output / "scores.jsonl", score_rows(), contracts.validate_score_row)
-    retrieval = [None if t < 0 else int(t) + 1 for t in target]
     rank_rows = [{"query_id": str(q), "user": str(u), "target": int(r["target"]), "rank": k, "retrieval_rank": rr}
                  for q, u, r, k, rr in zip(data["query_id"], data["user"], rows, ranks, retrieval)]
     contracts.write_rows(output / "ranks.jsonl", rank_rows, contracts.validate_rank_row)

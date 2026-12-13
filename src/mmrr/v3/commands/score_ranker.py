@@ -20,6 +20,7 @@ def add_arguments(p):
     p.add_argument("--publish", help="publish the run to artifacts/ws6/<name>/ after scoring")
     p.add_argument("--keep", type=int, default=200, help="WS5 pools: coarse top-k the ranker sees")
     p.add_argument("--coarse", help="WS5 pools: comma-separated coarse orders to report (first = headline); "
+                                    "seq, pool, prerank (the model's prerank_artifact) or a WS5 prerank artifact name; "
                                     "default prerank (if published),seq")
 
 

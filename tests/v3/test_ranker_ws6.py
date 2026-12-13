@@ -385,6 +385,25 @@ def test_prerank_alignment_and_coarse_keep(monkeypatch):
     # candidates the prerank did not pass on are never kept, even when keep is larger
     assert coarse_keep({"coarse": "prerank"}, rows, 5, 4)[0, 3] == False  # noqa: E712
     assert coarse_keep({"coarse": "seq"}, rows, 5, 2).tolist() == [[True, False, True, False, False]]
+    _, position = coarse_keep({"coarse": "prerank"}, rows, 5, 4, with_rank=True)
+    assert position.tolist() == [[2, 3, 1, 0, 0]]    # coarse positions; the unscored candidate is not passed on
+    with pytest.raises(ValueError):    # an artifact name passed as the coarse order must not fall back to pool order
+        G.coarse_order({"coarse": "prerank_v2_s2025"}, 4, np.array([2, 0, 1, 3]), None)
+
+
+def test_coarse_view_names(tmp_path, monkeypatch):
+    from mmrr.v3 import contracts
+    from mmrr.v3.ranker import scoring as S
+
+    monkeypatch.setattr(S.paths, "artifact_dir", lambda ws, name: tmp_path / name)
+    (tmp_path / "prerank_v2_s1").mkdir()
+    (tmp_path / "prerank_v2_s1" / "MANIFEST.json").write_text("{}")
+    cfg = {"coarse": "seq", "prerank_artifact": "prerank_ce_v2_s1"}
+    assert S.coarse_view(cfg, "prerank") == {**cfg, "coarse": "prerank"}
+    assert S.coarse_view(cfg, "seq")["coarse"] == "seq"
+    assert S.coarse_view(cfg, "prerank_v2_s1") == {"coarse": "prerank", "prerank_artifact": "prerank_v2_s1"}
+    with pytest.raises(contracts.ContractError):
+        S.coarse_view(cfg, "prerank_missing")
 
 
 def test_teacher_scores_follow_pool_columns(tmp_path, monkeypatch):
