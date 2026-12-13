@@ -2,6 +2,7 @@
 V2 DIN on the same pool, top-10 hit decomposition and CPU latency (design doc 8.4)."""
 from __future__ import annotations
 
+import functools
 import json
 import math
 from collections import Counter
@@ -171,6 +172,40 @@ def summarise_ranks(data, ranks, retrieval, by_user, routes, v2) -> dict:
             "decomposition": decomposition(list(by_user.values()), ours, v2, routes)}
 
 
+FREQ_BUCKETS = ((0, 0), (1, 10), (11, 100), (101, None))   # training frequency of the target
+
+
+@functools.lru_cache(maxsize=1)
+def _slate_items():
+    from mmrr.v3.slate.items import SlateItems
+
+    return SlateItems.published()
+
+
+def exposure_report(data: dict, logits: np.ndarray, ranks: list, targets: list[int], items=None) -> dict:
+    """Beyond-accuracy view of the top-10 lists (WS7's definitions, mmrr.v3.slate.metrics): coverage@10,
+    low-frequency share, novelty, exposure Gini, and HR@10 by the target's training frequency."""
+    from mmrr.v3.slate.metrics import list_stats
+
+    items = items or _slate_items()
+    order = np.argsort(-logits, axis=1, kind="stable")[:, :10]
+    lists = []
+    for b in range(len(logits)):
+        keep = order[b][np.isfinite(logits[b][order[b]]) & (data["candidates"][b][order[b]] >= 0)]
+        lists.append([int(i) for i in data["candidates"][b][keep]])
+    stats = list_stats(items, lists, 10, lowfreq=10)
+    freq = items.freq(items.rows(list(targets)))
+    by_freq = {}
+    for lo, hi in FREQ_BUCKETS:
+        sel = [r for r, f in zip(ranks, freq) if f >= lo and (hi is None or f <= hi)]
+        name = f"{lo}" if hi == lo else (f"{lo}-{hi}" if hi is not None else f">{lo - 1}")
+        by_freq[name] = {"n": len(sel), "HR@10": metrics.hr(sel, 10) if sel else None}
+    low = [r for r, f in zip(ranks, freq) if f <= 10]
+    return {**{k: stats[k] for k in ("coverage@10", "lowfreq_share@10", "novelty@10", "exposure_gini@10",
+                                     "ILD@10")},
+            "lowfreq_HR@10": metrics.hr(low, 10) if low else None, "HR@10_by_target_train_freq": by_freq}
+
+
 def prerank_published(cfg: dict) -> bool:
     return (paths.artifact_dir("WS5", cfg.get("prerank_artifact", "prerank_v1")) / "MANIFEST.json").is_file()
 
@@ -199,8 +234,11 @@ def export_validation(model_path: Path, groups_dir: Path, output: Path, *, bench
     rows = [by_user[str(u)] for u in data["user"]]
     v2 = v2_din_ranks()
     retrieval_full = [None if t < 0 else int(t) + 1 for t in target]
+    targets_raw = [int(r["target"]) for r in rows]
+    full_ranks = ranks_with_ties(logits, data["candidates"], target)
     report = {"pool": cfg["pool"], "full_pool": summarise_ranks(
-        data, ranks_with_ties(logits, data["candidates"], target), retrieval_full, by_user, lay.routes, v2)}
+        data, full_ranks, retrieval_full, by_user, lay.routes, v2)}
+    report["full_pool"]["exposure"] = exposure_report(data, logits, full_ranks, targets_raw)
     view = "full_pool"
     if keep and cfg["pool"] == "ws5":
         # coarse views: what the ranker sees in the V3 chain. The first listed is the headline view
@@ -214,8 +252,9 @@ def export_validation(model_path: Path, groups_dir: Path, output: Path, *, bench
                               full_target, -1)
             retrieval = [None if t < 0 else int(t) + 1 for t in target]
             view = f"{name}_top{keep}"
-            report[view] = summarise_ranks(data, ranks_with_ties(logits, data["candidates"], target), retrieval,
-                                           by_user, lay.routes, v2)
+            view_ranks = ranks_with_ties(logits, data["candidates"], target)
+            report[view] = summarise_ranks(data, view_ranks, retrieval, by_user, lay.routes, v2)
+            report[view]["exposure"] = exposure_report(data, logits, view_ranks, targets_raw)
     ranks = ranks_with_ties(logits, data["candidates"], target)
     output.mkdir(parents=True, exist_ok=True)
 
@@ -301,7 +340,8 @@ def run_record(run_id: str, report: dict, cfg: dict, artifact_dir: str, seed: in
             "history_len": cfg["model"]["history_cap"], "seed": seed,
             "metrics": {"HR@10": m["HR@10"], "NDCG@10": m["NDCG@10"], "MRR": m["MRR"], "HR@3": m["HR@3"],
                         "Recall@400": m.get("Recall@400"), "cond_HR@10": m["cond_HR@10"],
-                        "p95_ms": (report.get("latency") or {}).get("p95_ms")},
+                        "p95_ms": (report.get("latency") or {}).get("p95_ms"),
+                        **{k: (report.get("exposure") or {}).get(k) for k in ("coverage@10", "ILD@10", "lowfreq_HR@10")}},
             "config_sha256": report.get("config_sha256") or "", "artifact_dir": artifact_dir,
             "pool": cfg["pool"], "user_model": cfg["user_model"],
             "paired_vs_v2": {k: {f: v[f] for f in ("diff", "ci_low", "ci_high")}

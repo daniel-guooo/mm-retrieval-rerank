@@ -489,3 +489,37 @@ def test_sampling_correction_follows_the_coarse_head():
     assert (t.log_q[0] < 0).tolist() == [False, False, False, True, True, False]
     t.set_sampling(2, 10, sampled=np.array([[True, True, False, False, False, False]]))
     assert (t.log_q[0] < 0).tolist() == [True, False, False, False, False, False]
+
+
+def test_exposure_report_buckets_and_coverage():
+    from mmrr.v3.ranker.scoring import exposure_report
+
+    class Items:
+        item_ids = np.arange(100, 130)
+        train_freq = np.array([0, 5, 50, 500] * 7 + [0, 0])
+
+        def __len__(self):
+            return len(self.item_ids)
+
+        def rows(self, items):
+            return np.searchsorted(self.item_ids, np.asarray(items))
+
+        def vec(self, rows):
+            return np.eye(len(self.item_ids), 4)[np.minimum(rows, len(self.item_ids) - 1)]
+
+        def l1(self, rows):
+            return np.asarray(rows) % 3
+
+        def freq(self, rows):
+            return self.train_freq[np.minimum(rows, len(self.item_ids) - 1)]
+
+    cands = np.tile(np.arange(100, 120), (4, 1))
+    logits = -np.tile(np.arange(20, dtype=float), (4, 1))
+    logits[1, 0] = -np.inf
+    data = {"candidates": cands}
+    out = exposure_report(data, logits, [1, 2, None, 12], [100, 101, 102, 103], items=Items())
+    assert out["coverage@10"] == 11 / 30          # rows 0, 2, 3 show 100..109; row 1 shows 101..110
+    b = out["HR@10_by_target_train_freq"]
+    assert b["0"] == {"n": 1, "HR@10": 1.0} and b["1-10"]["HR@10"] == 1.0
+    assert b["11-100"]["HR@10"] == 0.0 and b[">100"]["HR@10"] == 0.0
+    assert out["lowfreq_HR@10"] == 1.0
