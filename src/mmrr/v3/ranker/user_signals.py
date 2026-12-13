@@ -53,13 +53,14 @@ class WS4UserModel:
         return scores.astype(np.float32, copy=False), interest.astype(np.float32)
 
 
-def id_initialisation(item_ids: np.ndarray, artifact: str | None = None) -> "torch.Tensor":  # noqa: F821
-    """(N + 2, d) ID table from the full user model's item embeddings (PAD and UNKNOWN rows zero)."""
+def id_initialisation(item_ids: np.ndarray, artifact: str | None = None, fold: int | None = None) -> "torch.Tensor":  # noqa: F821
+    """(N + 2, d) ID table from a user model's item embeddings (PAD and UNKNOWN rows zero): the full model,
+    or the fold-k model for a cross-fitted run that leaves fold k out (the full model saw fold k's targets)."""
     import torch
 
     from mmrr.v3.user_model.api import UserModel
 
-    model = UserModel.load(artifact_root(artifact), fold=None)
+    model = UserModel.load(artifact_root(artifact), fold=fold)
     if not np.array_equal(np.asarray(model.item_ids), np.asarray(item_ids)):
         raise contracts.ContractError("user model and item store use different item ids")
     table = model.item_embeddings().astype(np.float32)

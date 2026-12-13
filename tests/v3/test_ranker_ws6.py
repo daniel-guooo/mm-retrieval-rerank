@@ -428,11 +428,20 @@ def test_user_model_id_width_survives_checkpoint(tmp_path, monkeypatch):
     groups = tmp_path / "groups"
     groups.mkdir()
     write_groups(groups, store, np.random.default_rng(9))
-    monkeypatch.setattr(user_signals, "id_initialisation",
-                        lambda item_ids, artifact: torch.randn(len(item_ids) + F.ROW_OFFSET, 24) * 0.1)
+    folds = []
+
+    def fake_init(item_ids, artifact, fold=None):
+        folds.append(fold)
+        return torch.randn(len(item_ids) + F.ROW_OFFSET, 24) * 0.1
+
+    monkeypatch.setattr(user_signals, "id_initialisation", fake_init)
     cfg = settings.load(overrides={"model": {"item_id": "user_model"},
                                    "training": {"epochs": 1, "batch_groups": 16, "threads": 1}})
     fit(cfg, groups, tmp_path / "run", store=store, log=lambda *_: None)
+    xfit = settings.load(overrides={"model": {"item_id": "user_model"},
+                                    "training": {"epochs": 1, "batch_groups": 16, "threads": 1, "exclude_folds": [1]}})
+    fit(xfit, groups, tmp_path / "xfit", store=store, log=lambda *_: None)
+    assert folds == [None, 1]   # a cross-fitted run starts from the fold model, which never saw fold 1
     model, _ = load_checkpoint(tmp_path / "run" / "best.pt")
     assert model.id_emb.weight.shape[1] == 24
 

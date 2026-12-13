@@ -211,7 +211,8 @@ def fit(cfg: dict, groups_dir: Path, output: Path, *, max_epochs_now: int | None
     if cfg["model"]["item_id"] == "user_model":
         from mmrr.v3.ranker.user_signals import id_initialisation
 
-        id_init = id_initialisation(item_ids, cfg["user_model_artifact"])
+        held_out = t.get("exclude_folds") or []
+        id_init = id_initialisation(item_ids, cfg["user_model_artifact"], held_out[0] if len(held_out) == 1 else None)
     torch.manual_seed(cfg["seed"])
     model = build_model(cfg, len(item_ids) + F.ROW_OFFSET, content if cfg["model"]["content_input"] else None,
                         mean, std, id_init, meta)
