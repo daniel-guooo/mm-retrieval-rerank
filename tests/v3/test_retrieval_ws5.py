@@ -337,8 +337,12 @@ def test_serving_adapters_share_one_batch(monkeypatch):
     assert len(outputs["seq"][0]) == CFG["budget"]            # seq goes to the budget for the top-up
     first = routes["seq"].shared.batch(state)
     assert routes["cf"].shared.batch(state) is first          # one batch per request state
-    pool = serving.merge({}, ctx)(outputs, CFG["quotas"], CFG["budget"])[0]
+    run = serving.merge({}, ctx)
+    single = {name: list(out[0]) for name, out in outputs.items()}       # how serve.py calls the merge
+    pool = run(single, CFG["quotas"], CFG["budget"])[0]
     assert CFG["budget"] <= len(pool) <= sum(CFG["quotas"].values())
+    batched = run(outputs, CFG["quotas"], CFG["budget"])                 # batched outputs work too
+    assert len(batched) == 1 and batched[0].items == pool.items
     from mmrr.v3.slate.types import pool_sources
 
     assert all(isinstance(s, list) and all(r in CFG["quotas"] for r in s) for s in pool_sources(pool))

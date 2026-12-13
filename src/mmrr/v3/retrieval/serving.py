@@ -13,10 +13,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
+
 from mmrr.v3 import paths
 from mmrr.v3.retrieval import settings
 from mmrr.v3.retrieval.assets import FoldAssets, build_graph, load_item_features, train_sequences
 from mmrr.v3.retrieval.base import merge as quota_merge
+from mmrr.v3.retrieval.base import merge_one
 from mmrr.v3.retrieval.batch import RetrievalBatch
 from mmrr.v3.retrieval.retriever import build_routes
 
@@ -80,6 +83,18 @@ def merge(spec: dict, context):
     constant, weights = int(cfg["rrf_constant"]), dict(cfg.get("rrf_weights") or {})
 
     def run(outputs, quotas, budget):
+        """``outputs``: route -> one request's [(item, score)] (how serve.py calls it), or route -> per-request
+        lists (batched); returns a list of pools either way."""
+        if _single_request(outputs):
+            return [merge_one(outputs, quotas, budget, "seq", constant, weights)]
         return quota_merge(outputs, quotas, budget, "seq", constant, weights)
 
     return run
+
+
+def _single_request(outputs) -> bool:
+    first = next((v for v in outputs.values() if len(v)), None)
+    if first is None:
+        return True
+    head = first[0]
+    return isinstance(head, tuple) or (len(head) == 2 and np.isscalar(head[0]))
