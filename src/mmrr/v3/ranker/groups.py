@@ -194,9 +194,20 @@ def ws5_coarse_scores(cfg, fold: int | None):
         return None
     root = paths.artifact_dir("WS5", cfg["prerank_artifact"])
     contracts.verify_published(root)
-    name = "val_scores.npz" if fold is None else f"fold{fold}_scores.npz"
-    with np.load(root / ("val" if fold is None else "train") / name, allow_pickle=False) as data:
+    if fold is None:   # val/scores.jsonl: each request's coarse top 200 with scores
+        out = {}
+        for row in contracts.read_rows(root / "val" / "scores.jsonl"):
+            out[str(row["query_id"])] = dict(zip((int(i) for i in row["candidates"]), (float(s) for s in row["scores"])))
+        return {"by_query": out}
+    with np.load(root / "train" / f"fold{fold}_scores.npz", allow_pickle=False) as data:
         return {k: data[k] for k in data.files}
+
+
+def prerank_aligned(candidates, scored: dict | None) -> np.ndarray | None:
+    """Prerank scores aligned with a pool row (candidates the prerank did not pass on get -inf)."""
+    if scored is None:
+        return None
+    return np.asarray([scored.get(int(i), -np.inf) for i in candidates], dtype=np.float64)
 
 
 def coarse_order(cfg, n: int, seq_ranks: np.ndarray, pre_scores: np.ndarray | None) -> np.ndarray:
@@ -211,8 +222,12 @@ def coarse_order(cfg, n: int, seq_ranks: np.ndarray, pre_scores: np.ndarray | No
     return np.arange(n)
 
 
-def ws5_train_fold(cfg: dict, fold: int, directory: str, limit: int | None = None) -> dict:
-    """Groups from WS5's cross-fitted training pool of one fold (only queries whose target is in the pool)."""
+def ws5_train_fold(cfg: dict, fold: int, directory: str | None, limit: int | None = None, *,
+                   sink=None, all_candidates: bool = False) -> dict:
+    """Groups from WS5's cross-fitted training pool of one fold (only queries whose target is in the pool).
+
+    ``all_candidates``: every pool candidate in pool order (for teacher scores) instead of the coarse
+    top + random sample; ``sink(batch)`` receives each batch instead of the shard writer."""
     from mmrr.behavior import BehaviorIndex
     from mmrr.data.loaders import read_interactions
 
@@ -237,9 +252,10 @@ def ws5_train_fold(cfg: dict, fold: int, directory: str, limit: int | None = Non
                              frozenset(int(i) for i in store.item_ids))
     side = F.ItemSide.from_store(store, fold, cfg["vectors"], cfg["semantic_ids"])
     user_model = _user_model(cfg, side, fold)
-    writer = ShardWriter(Path(directory), f"train_f{fold}", cfg["shard_size"])
+    writer = ShardWriter(Path(directory), f"train_f{fold}", cfg["shard_size"]) if sink is None else None
+    add = writer.add if sink is None else sink
     n = len(arrays["query_id"]) if not limit else min(limit, len(arrays["query_id"]))
-    C = cfg["candidates_per_group"]
+    C = arrays["candidates"].shape[1] if all_candidates else cfg["candidates_per_group"]
     seq = pool_meta["routes"].index("seq") if "seq" in pool_meta["routes"] else None
     for lo in range(0, n, BATCH):
         idx = np.arange(lo, min(lo + BATCH, n))
@@ -249,6 +265,10 @@ def ws5_train_fold(cfg: dict, fold: int, directory: str, limit: int | None = Non
         picks, targets = [], []
         for i in idx:
             m = int(arrays["n_candidates"][i])
+            if all_candidates:
+                picks.append(np.concatenate([np.arange(m), np.full(C - m, -1)]))
+                targets.append(int(arrays["target_rank"][i]) - 1)
+                continue
             order = coarse_order(cfg, m, arrays["route_ranks"][i, seq] if seq is not None else np.zeros(m),
                                  None if pre is None else pre["scores"][i])
             pick, t = coarse_pick(m, int(arrays["target_rank"][i]) - 1, order, C, cfg["coarse_top"],
@@ -273,16 +293,17 @@ def ws5_train_fold(cfg: dict, fold: int, directory: str, limit: int | None = Non
         feats = F.candidate_features(side, behavior, user_model, side.rows(hist), side.rows(cands), block,
                                      qrows["full_history_len"].to_numpy(), lay)
         feats[cands < 0] = 0.0
-        writer.add({"query_id": arrays["query_id"][idx].astype(str), "user": arrays["user"][idx].astype(str),
+        add({"query_id": arrays["query_id"][idx].astype(str), "user": arrays["user"][idx].astype(str),
                     "fold": np.full(len(idx), fold, dtype=np.int8), "history": hist, "candidates": cands,
                     "features": feats.astype(np.float32), "target_index": np.asarray(targets, dtype=np.int16),
                     "is_last": qrows["is_last"].to_numpy(dtype=bool),
                     "history_len": np.asarray([min(len(h), cfg["history_len"]) for h in hists], dtype=np.int16)})
         if (lo // BATCH) % 20 == 0:
             print(f"ws5 fold {fold}: {lo + len(idx)}/{n} groups, {perf_counter() - start:.0f}s", flush=True)
-    writer.flush()
+    if writer is not None:
+        writer.flush()
     return {"split": "train", "fold": fold, "holdout_users": len(holdout), "queries": n_total, "groups": n,
-            "hit_rate": n / max(n_total, 1), "files": writer.files, "seconds": perf_counter() - start,
+            "hit_rate": n / max(n_total, 1), "files": writer.files if writer else [], "seconds": perf_counter() - start,
             "pool_manifest_sha256": sha256(root / "MANIFEST.json")}
 
 
@@ -424,9 +445,11 @@ def _item_ids_hash(store) -> str:
 
 
 def load_groups(directory: Path, split: str, *, folds=None, verify: bool = True,
-                lay: Layout | None = None) -> tuple[dict, dict]:
+                lay: Layout | None = None, feature_dtype=np.float32) -> tuple[dict, dict]:
     """Concatenate the shards of one split (``train`` or ``val``) into memory, in ``lay`` feature order
-    (default: the layout of the pool the groups were built from)."""
+    (default: the layout of the pool the groups were built from). Arrays are preallocated and filled
+    shard by shard, so peak memory stays near the final size; ``feature_dtype=np.float16`` halves the
+    feature block for training."""
     meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
     if lay is None:
         lay = layout(meta.get("routes") or meta.get("pool") or "v2_top400")
@@ -434,23 +457,42 @@ def load_groups(directory: Path, split: str, *, folds=None, verify: bool = True,
     stored = list(meta["features"])
     meta["dropped_features"] = sorted(set(stored) - set(FEATURES))
     meta["missing_features"] = [name for name in FEATURES if name not in stored]
-    names = [n for n in meta["files"] if n.startswith(f"shard_{split}")]
+    names = sorted(n for n in meta["files"] if n.startswith(f"shard_{split}"))
     if folds is not None and split == "train":
         names = [n for n in names if int(n.split("_f")[1].split("_")[0]) in set(folds)]
-    parts = []
-    for name in sorted(names):
+    if not names:
+        raise FileNotFoundError(f"no {split} shards in {directory}")
+    sizes, spec = [], {}
+    for name in names:
         if verify and sha256(directory / name) != meta["files"][name]:
             raise contracts.ContractError(f"{directory}/{name}: checksum mismatch")
         with np.load(directory / name, allow_pickle=False) as data:
-            parts.append({key: data[key] for key in data.files})
-    if not parts:
-        raise FileNotFoundError(f"no {split} shards in {directory}")
-    data = {key: np.concatenate([p[key] for p in parts]) for key in parts[0]}
-    if stored != FEATURES:  # older shards: reorder by name, absent features are zero
-        old = data["features"]
-        data["features"] = np.zeros((*old.shape[:2], len(FEATURES)), dtype=np.float32)
-        for i, name in enumerate(stored):
-            if name in FEATURES:
-                data["features"][..., FEATURES.index(name)] = old[..., i]
+            sizes.append(len(data["query_id"]))
+            if not spec:
+                for key in data.files:
+                    arr = data[key]
+                    spec[key] = (arr.shape[1:], arr.dtype)
+    total, column = sum(sizes), {name: stored.index(name) for name in FEATURES if name in stored}
+    out = {}
+    for key, (shape, dtype) in spec.items():
+        if key == "features":
+            out[key] = np.zeros((total, shape[0], len(FEATURES)), dtype=feature_dtype)
+        else:
+            out[key] = np.empty((total, *shape), dtype=dtype)
+    lo = 0
+    for name, n in zip(names, sizes):
+        with np.load(directory / name, allow_pickle=False) as data:
+            for key in spec:
+                arr = data[key]
+                if key != "features":
+                    out[key][lo:lo + n] = arr
+                elif stored == FEATURES:
+                    out[key][lo:lo + n] = arr
+                else:  # older shards: reorder by name, absent features stay zero
+                    for i, name_ in enumerate(FEATURES):
+                        if name_ in column:
+                            out[key][lo:lo + n, :, i] = arr[..., column[name_]]
+        lo += n
+    data = out
     meta["features"], meta["groups"], meta["routes"] = FEATURES, lay.groups, list(lay.routes)
     return meta, data

@@ -130,16 +130,19 @@ def validation_rows(cfg: dict) -> list[dict]:
 
 def coarse_keep(cfg: dict, rows: list[dict], width: int, keep: int) -> np.ndarray:
     """(n, width) mask of the candidates the coarse stage would pass on (top ``keep``)."""
-    from mmrr.v3.ranker.groups import coarse_order, ws5_coarse_scores
+    from mmrr.v3.ranker.groups import coarse_order, prerank_aligned, ws5_coarse_scores
 
     pre = ws5_coarse_scores(cfg, None)
-    if pre is not None:
-        pre_by_query = {str(q): s for q, s in zip(pre["query_id"], pre["scores"])}
     mask = np.zeros((len(rows), width), dtype=bool)
     for b, row in enumerate(rows):
         n = len(row["candidates"])
         seq = np.array([0 if r is None else r for r in (row.get("route_ranks") or {}).get("seq") or [0] * n])
-        order = coarse_order(cfg, n, seq, None if pre is None else pre_by_query.get(row["query_id"]))
+        scores = None if pre is None else prerank_aligned(row["candidates"], pre["by_query"].get(str(row["query_id"])))
+        if pre is not None and scores is None:
+            raise contracts.ContractError(f"no prerank scores for {row['query_id']}")
+        order = coarse_order(cfg, n, seq, scores)
+        if scores is not None:
+            order = order[np.isfinite(scores[order])]
         mask[b, order[:keep]] = True
     return mask
 
@@ -158,13 +161,19 @@ def summarise_ranks(data, ranks, retrieval, by_user, routes, v2) -> dict:
             "decomposition": decomposition(list(by_user.values()), ours, v2, routes)}
 
 
+def prerank_published(cfg: dict) -> bool:
+    return (paths.artifact_dir("WS5", cfg.get("prerank_artifact", "prerank_v1")) / "MANIFEST.json").is_file()
+
+
 def export_validation(model_path: Path, groups_dir: Path, output: Path, *, benchmark: int = 200,
-                      threads: int = 4, keep: int | None = None, log=print) -> dict:
+                      threads: int = 4, keep: int | None = None, coarse: list[str] | None = None,
+                      log=print) -> dict:
     """Score the fixed validation pool from prepared groups; write scores.jsonl, ranks.jsonl, metrics.json.
 
     V2 pool: the ranker scores all 400 candidates, compared with V2 DIN on the same pool.
-    WS5 pool: also reported on the coarse top ``keep`` (prerank, else seq order), which is what the
-    ranker sees in the V3 chain; that view is the one written to scores.jsonl / ranks.jsonl."""
+    WS5 pool: also reported on the coarse top ``keep`` of each order in ``coarse`` (default: WS5 prerank
+    when published, then the seq-route order), which is what the ranker sees in the V3 chain; the first
+    of them is the headline view written to scores.jsonl / ranks.jsonl."""
     from mmrr.v3.ranker.groups import load_groups
 
     torch.set_num_threads(threads)
@@ -184,13 +193,19 @@ def export_validation(model_path: Path, groups_dir: Path, output: Path, *, bench
         data, ranks_with_ties(logits, data["candidates"], target), retrieval_full, by_user, lay.routes, v2)}
     view = "full_pool"
     if keep and cfg["pool"] == "ws5":
-        mask = coarse_keep(cfg, rows, logits.shape[1], keep)
-        logits = np.where(mask, logits, -np.inf)
-        target = np.where((target >= 0) & mask[np.arange(len(target)), np.maximum(target, 0)], target, -1)
-        retrieval = [None if t < 0 else int(t) + 1 for t in target]
-        view = f"coarse_top{keep}"
-        report[view] = summarise_ranks(data, ranks_with_ties(logits, data["candidates"], target), retrieval,
-                                       by_user, lay.routes, v2)
+        # coarse views: what the ranker sees in the V3 chain. The first listed is the headline view
+        # (WS5 prerank when published, else the seq-route order) and is the one written to scores.jsonl.
+        views = list(coarse or ([c for c in ("prerank", "seq") if c != "prerank" or prerank_published(cfg)]))
+        full_logits, full_target = logits, target
+        for name in views[::-1]:
+            mask = coarse_keep({**cfg, "coarse": name}, rows, full_logits.shape[1], keep)
+            logits = np.where(mask, full_logits, -np.inf)
+            target = np.where((full_target >= 0) & mask[np.arange(len(full_target)), np.maximum(full_target, 0)],
+                              full_target, -1)
+            retrieval = [None if t < 0 else int(t) + 1 for t in target]
+            view = f"{name}_top{keep}"
+            report[view] = summarise_ranks(data, ranks_with_ties(logits, data["candidates"], target), retrieval,
+                                           by_user, lay.routes, v2)
     ranks = ranks_with_ties(logits, data["candidates"], target)
     output.mkdir(parents=True, exist_ok=True)
 
@@ -292,6 +307,8 @@ def publish_run(run_dir: Path, name: str, note: str = "") -> Path:
         for file in ("scores.jsonl", "ranks.jsonl", "metrics.json", "train_log.json"):
             if (run_dir / file).is_file():
                 shutil.copy2(run_dir / file, stage / file)
+        if (run_dir / "teacher").is_dir():   # pool-aligned teacher scores for WS5 distillation
+            shutil.copytree(run_dir / "teacher", stage / "teacher")
         from mmrr.v3.config import config_hash
 
         contracts.save_json(stage / "config.json", blob["config"])
@@ -301,3 +318,71 @@ def publish_run(run_dir: Path, name: str, note: str = "") -> Path:
             "pool": blob["config"]["pool"], "user_model": blob["config"]["user_model"],
             "files": {p.name: contracts.sha256(p) for p in sorted(stage.iterdir()) if p.is_file()}})
         return contracts.publish(stage, "WS6", name, note)
+
+
+# ---------------------------------------------------------------------------------------------
+# Teacher scores for WS5's prerank distillation: every pool candidate, aligned with pool rows.
+
+def teacher_scores_val(model_path: Path, groups_dir: Path, output: Path, *, threads: int = 4) -> Path:
+    """``val/scores.npz``: query_id (n,), candidates (n, W) int64 (-1 pad), scores (n, W) float32 (-inf pad),
+    rows and columns in the order of WS5's val/candidates.jsonl (the val groups keep all candidates)."""
+    from mmrr.v3.ranker.groups import load_groups
+
+    torch.set_num_threads(threads)
+    model, blob = load_checkpoint(model_path)
+    _, data = load_groups(groups_dir, "val", lay=from_checkpoint(blob))
+    val = Tensors(data, blob["item_ids"].numpy(), None, 1.0, table=0)
+    logits = predict(model, val).astype(np.float32)
+    path = output / "val" / "scores.npz"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, query_id=np.asarray(data["query_id"]).astype(str), candidates=data["candidates"],
+             scores=logits)
+    return path
+
+
+def teacher_scores_train(model_path: Path, fold: int, output: Path, *, threads: int = 4, store=None,
+                         limit: int | None = None, log=print) -> Path:
+    """``train/fold{k}_scores.npz`` aligned with WS5 pool_v1 ``train/fold{k}.npz`` (rows and candidate
+    columns): query_id (n,), scores (n, W) float32 (-inf on padding). Features use fold-k behaviour,
+    vectors and user model, and the model reads the fold-k content table, as in training."""
+    from mmrr.v3.ranker.groups import ws5_train_fold
+    from mmrr.v3.ranker.settings import layout, select
+    from mmrr.v3.ranker.train import item_tables, to_rows
+
+    torch.set_num_threads(threads)
+    model, blob = load_checkpoint(model_path)
+    cfg = blob["config"]
+    if cfg["pool"] != "ws5":
+        raise ValueError("teacher scores are for WS5 pools")
+    lay, code = from_checkpoint(blob), layout(cfg["pool"])
+    item_ids = blob["item_ids"].numpy()
+    if model.content is not None:
+        if store is None:
+            from mmrr.v3.items.store import ItemStore
+
+            store = ItemStore.published()
+        ids, tables = item_tables(store, cfg)
+        if not np.array_equal(ids, item_ids):
+            raise contracts.ContractError("item table differs from the checkpoint's")
+        model.content = tables[fold][None].float().contiguous()
+    qids, parts = [], []
+
+    @torch.inference_mode()
+    def sink(batch):
+        feats = torch.from_numpy(select(batch["features"], code, lay).astype(np.float32))
+        hist = torch.from_numpy(to_rows(item_ids, batch["history"]))
+        cand = torch.from_numpy(to_rows(item_ids, batch["candidates"]))
+        out = []
+        for lo in range(0, len(cand), 64):
+            sl = slice(lo, lo + 64)
+            out.append(model(hist[sl], cand[sl], feats[sl], torch.zeros(len(cand[sl]), dtype=torch.long)).float())
+        logits = torch.cat(out).masked_fill(cand == 0, float("-inf")).numpy()
+        qids.append(np.asarray(batch["query_id"]).astype(str))
+        parts.append(logits)
+
+    record = ws5_train_fold(cfg, fold, None, limit, sink=sink, all_candidates=True)
+    path = output / "train" / f"fold{fold}_scores.npz"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, query_id=np.concatenate(qids), scores=np.concatenate(parts).astype(np.float32))
+    log(f"teacher scores fold {fold}: {record['groups']} rows, {record['seconds']:.0f}s -> {path}")
+    return path

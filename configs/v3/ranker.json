@@ -42,7 +42,8 @@
     "patience": 2,
     "data": "all_prefixes",
     "data_fraction": 1.0,
-    "threads": 4
+    "threads": 4,
+    "exclude_folds": []
   },
   "seed": 2025,
   "seeds": [

@@ -18,7 +18,7 @@ MODEL_SCHEMA = {
 }
 TRAINING_SCHEMA = {
     "lr": float, "weight_decay": float, "batch_groups": int, "epochs": int, "patience": int,
-    "data": str, "data_fraction": float, "threads": int,
+    "data": str, "data_fraction": float, "threads": int, "exclude_folds": [int],
 }
 SCHEMA = {
     "pool": str, "pool_artifact": str, "coarse": str, "prerank_artifact": str, "pool_k": int, "pool_history_len": int, "history_len": int,
@@ -97,10 +97,15 @@ V2_ROUTES, GROUPS, FEATURES, FEATURE_INDEX = V2.routes, V2.groups, V2.features, 
 MISSING_RANK = 1000  # a route that did not retrieve the candidate
 
 
+POOL_SIZE = {"v2_top400": 400, "ws5": 650}   # candidates per request in each pool (WS5 pool_v1 budget)
+
+
 def load(path: Path | None = None, overrides: dict | None = None) -> dict:
     cfg = load_config(path or paths.CONFIG_DIR / "ranker.json", SCHEMA)
     if overrides:
         cfg = merge(cfg, overrides)
+        if "pool" in overrides and "pool_k" not in overrides:   # the sampling correction needs the pool size
+            cfg["pool_k"] = POOL_SIZE[cfg["pool"]]
     check(cfg)
     return cfg
 

@@ -34,9 +34,18 @@ def item_tables(store, cfg) -> tuple[np.ndarray, torch.Tensor]:
     return store.item_ids, torch.from_numpy(np.stack(tables))
 
 
+def legacy_config(cfg: dict) -> dict:
+    """The config as written before ``training.exclude_folds`` existed (resume of older runs)."""
+    if cfg["training"].get("exclude_folds"):
+        return cfg
+    return {**cfg, "training": {k: v for k, v in cfg["training"].items() if k != "exclude_folds"}}
+
+
 def select_training(data: dict, cfg: dict) -> np.ndarray:
     t = cfg["training"]
     keep = np.ones(len(data["query_id"]), dtype=bool)
+    if t.get("exclude_folds"):   # cross-fitted teachers: leave fold k out, score fold k's pool with it
+        keep &= ~np.isin(data["fold"], t["exclude_folds"])
     if t["data"] in ("last_prefix", "last_prefix_18k"):
         keep &= data["is_last"]
     if t["data"] == "last_prefix_18k":
@@ -98,16 +107,18 @@ class Tensors:
         return len(self.target)
 
     def batch(self, index, device="cpu"):
-        return tuple(t[index].to(device, non_blocking=True)
-                     for t in (self.history, self.candidates, self.features, self.table))
+        return (self.history[index].to(device, non_blocking=True),
+                self.candidates[index].to(device, non_blocking=True),
+                self.features[index].to(device, non_blocking=True).float(),
+                self.table[index].to(device, non_blocking=True))
 
 
 def standardisation(features: np.ndarray, candidates: np.ndarray) -> tuple[torch.Tensor, torch.Tensor]:
-    valid = candidates >= 0
-    sample = features[valid]
-    if len(sample) > 2_000_000:
-        sample = sample[np.random.default_rng(0).choice(len(sample), 2_000_000, replace=False)]
-    return torch.from_numpy(sample.mean(0)), torch.from_numpy(sample.std(0))
+    rows = np.arange(len(features))
+    if len(rows) > 20_000:  # sample groups first: masking the whole block would copy it
+        rows = np.sort(np.random.default_rng(0).choice(rows, 20_000, replace=False))
+    sample = features[rows][candidates[rows] >= 0].astype(np.float64)
+    return torch.from_numpy(sample.mean(0).astype(np.float32)), torch.from_numpy(sample.std(0).astype(np.float32))
 
 
 def ranks_with_ties(logits: np.ndarray, raw_candidates: np.ndarray, target: np.ndarray) -> list:
@@ -164,7 +175,7 @@ def fit(cfg: dict, groups_dir: Path, output: Path, *, max_epochs_now: int | None
     from mmrr.v3.ranker.settings import layout
 
     lay = layout(cfg["pool"])
-    meta, train_data = load_groups(groups_dir, "train", lay=lay)
+    meta, train_data = load_groups(groups_dir, "train", lay=lay, feature_dtype=np.float16)
     _, val_data = load_groups(groups_dir, "val", lay=lay)
     if meta["history_len"] < cfg["model"]["history_cap"] and cfg["model"]["history_cap"] != meta["history_len"]:
         log(f"history_cap {cfg['model']['history_cap']} > prepared history {meta['history_len']}")
@@ -174,7 +185,8 @@ def fit(cfg: dict, groups_dir: Path, output: Path, *, max_epochs_now: int | None
         store = ItemStore.published()
     item_ids, content = item_tables(store, cfg)
     index = select_training(train_data, cfg)
-    train_data = {k: v[index] for k, v in train_data.items()}
+    if len(index) < len(train_data["query_id"]):
+        train_data = {k: v[index] for k, v in train_data.items()}
     train = Tensors(train_data, item_ids, content, cfg["false_negative_cos"])
     if cfg["sampling_correction"]:
         train.set_sampling(cfg["coarse_top"], cfg["pool_k"])
@@ -194,7 +206,7 @@ def fit(cfg: dict, groups_dir: Path, output: Path, *, max_epochs_now: int | None
     last = output / "last.pt"
     if last.exists():
         blob = torch.load(last, map_location=device, weights_only=False)
-        if blob["config_sha256"] != config_hash(cfg):
+        if blob["config_sha256"] not in (config_hash(cfg), config_hash(legacy_config(cfg))):
             raise ValueError(f"{last} was trained with another config")
         model.load_state_dict(blob["model"])
         optimizer.load_state_dict(blob["optimizer"])

@@ -19,6 +19,8 @@ def add_arguments(p):
     p.add_argument("--seed", type=int)
     p.add_argument("--publish", help="publish the run to artifacts/ws6/<name>/ after scoring")
     p.add_argument("--keep", type=int, default=200, help="WS5 pools: coarse top-k the ranker sees")
+    p.add_argument("--coarse", help="WS5 pools: comma-separated coarse orders to report (first = headline); "
+                                    "default prerank (if published),seq")
 
 
 def run(args):
@@ -27,7 +29,7 @@ def run(args):
 
     directory = paths.stage_dir("ranker", args.run)
     report = export_validation(directory / "best.pt", groups_dir(args.groups), directory, benchmark=args.benchmark,
-                               keep=args.keep)
+                               keep=args.keep, coarse=args.coarse.split(",") if args.coarse else None)
     _, blob = load_checkpoint(directory / "best.pt")
     cfg = blob["config"]
     from mmrr.v3.config import config_hash

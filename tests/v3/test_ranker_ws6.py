@@ -356,3 +356,66 @@ def test_coarse_order_and_pick():
     pick, t = coarse_pick(300, 5, order, 200, 150, query_rng(1, "q"))
     assert len(pick) == 200 and pick[t] == 5 and set(range(150, 300)) <= set(pick.tolist())
     assert np.all(np.diff(pick) > 0)
+
+
+def test_exclude_folds_and_pool_size_default():
+    from mmrr.v3.ranker.train import legacy_config, select_training
+
+    cfg = settings.load(overrides={"training": {"exclude_folds": [1]}})
+    data = {"query_id": np.arange(6), "fold": np.array([0, 1, 1, 2, 0, 1]), "is_last": np.ones(6, bool),
+            "user": np.arange(6)}
+    assert select_training(data, cfg).tolist() == [0, 3, 4]
+    assert settings.load(overrides={"pool": "ws5"})["pool_k"] == 650
+    assert settings.load(overrides={"pool": "ws5", "pool_k": 600})["pool_k"] == 600
+    plain = settings.load()
+    assert "exclude_folds" not in legacy_config(plain)["training"] and legacy_config(cfg) is cfg
+
+
+def test_prerank_alignment_and_coarse_keep(monkeypatch):
+    from mmrr.v3.ranker import groups as G
+    from mmrr.v3.ranker.scoring import coarse_keep
+
+    assert G.prerank_aligned([5, 6, 7], None) is None
+    aligned = G.prerank_aligned([5, 6, 7], {7: 2.0, 5: 1.0})
+    assert aligned[0] == 1.0 and np.isneginf(aligned[1]) and aligned[2] == 2.0
+    monkeypatch.setattr(G, "ws5_coarse_scores", lambda cfg, fold: {"by_query": {"q": {7: 2.0, 5: 1.0, 6: 0.5}}}
+                        if cfg["coarse"] == "prerank" else None)
+    rows = [{"query_id": "q", "candidates": [5, 6, 7, 8], "route_ranks": {"seq": [2, None, 1, 3]}}]
+    assert coarse_keep({"coarse": "prerank"}, rows, 5, 2).tolist() == [[True, False, True, False, False]]
+    # candidates the prerank did not pass on are never kept, even when keep is larger
+    assert coarse_keep({"coarse": "prerank"}, rows, 5, 4)[0, 3] == False  # noqa: E712
+    assert coarse_keep({"coarse": "seq"}, rows, 5, 2).tolist() == [[True, False, True, False, False]]
+
+
+def test_teacher_scores_follow_pool_columns(tmp_path, monkeypatch):
+    from mmrr.v3.ranker import groups as G
+    from mmrr.v3.ranker import scoring as S
+
+    store = FakeStore()
+    groups = tmp_path / "groups"
+    groups.mkdir()
+    write_groups(groups, store, np.random.default_rng(8))
+    cfg = settings.load(overrides={"training": {"epochs": 1, "batch_groups": 16, "threads": 1}})
+    fit(cfg, groups, tmp_path / "run", store=store, log=lambda *_: None)
+    _, data = load_groups(groups, "train")
+    blob = torch.load(tmp_path / "run" / "best.pt", weights_only=False)
+    blob["config"] = {**blob["config"], "pool": "ws5"}
+    torch.save(blob, tmp_path / "run" / "ws5.pt")
+    width = data["candidates"].shape[1]
+    code = settings.layout("ws5")
+
+    def fake_fold(cfg_, fold, directory, limit=None, *, sink=None, all_candidates=False):
+        assert all_candidates and directory is None and fold == 1
+        feats = settings.select(data["features"][:7], settings.V2, code)
+        cand = data["candidates"][:7].copy()
+        cand[0, -3:] = -1
+        sink({"query_id": data["query_id"][:7], "history": data["history"][:7], "candidates": cand,
+              "features": feats})
+        return {"groups": 7, "seconds": 0.0}
+
+    monkeypatch.setattr(G, "ws5_train_fold", fake_fold)
+    path = S.teacher_scores_train(tmp_path / "run" / "ws5.pt", 1, tmp_path / "teacher", threads=1, store=store,
+                                  log=lambda *_: None)
+    with np.load(path) as out:
+        assert out["scores"].shape == (7, width) and list(out["query_id"]) == [str(q) for q in data["query_id"][:7]]
+        assert np.isneginf(out["scores"][0, -3:]).all() and np.isfinite(out["scores"][1]).all()
