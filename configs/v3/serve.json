@@ -1,6 +1,6 @@
 {
   "_owner": "WS7",
-  "_note": "WS9 freezes this file. Design doc 9.2/9.3. Paths take shared:/output:/data: prefixes or are repo-relative. Each null stage takes its fallback (see src/mmrr/v3/serve.py). To switch on V3 modules: user_model = {\"path\": \"shared:artifacts/ws4/<name>\", \"fold\": null}; retrieval = {\"factory\": \"module:function\", \"config\": \"configs/v3/retrieval.json\"}; prerank / ranker = {\"factory\": \"module:function\", \"path\": \"shared:artifacts/...\"}. Ranker null: the fused fallback (user model + V2 DIN + pre-rank z-scores) ranks until WS6 registers.",
+  "_note": "WS9 freezes this file. Design doc 9.2/9.3. Paths take shared:/output:/data: prefixes or are repo-relative. Each null stage takes its fallback (see src/mmrr/v3/serve.py). To switch on V3 modules: user_model = {\"path\": \"shared:artifacts/ws4/<name>\", \"fold\": null}; retrieval = {\"factory\": \"module:function\", \"config\": \"configs/v3/retrieval.json\"}; prerank / ranker = {\"factory\": \"module:function\", \"path\": \"shared:artifacts/...\"}. Without a ranker the fused fallback (user model + V2 DIN + pre-rank z-scores) ranks.",
   "k": 10,
   "history_len": 50,
   "slate": "configs/v3/slate.json",
@@ -18,7 +18,10 @@
     "factory": "mmrr.v3.prerank.serving:scorer",
     "path": "shared:artifacts/ws5/prerank_v1"
   },
-  "ranker": null,
+  "ranker": {
+    "factory": "mmrr.v3.ranker.scoring:factory",
+    "path": "shared:artifacts/ws6/ranker_v1"
+  },
   "v2": {
     "dataset": "microlens",
     "cache": "output:emb/clip-vit-b32/microlens",
