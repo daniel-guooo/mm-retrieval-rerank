@@ -473,3 +473,19 @@ def test_ws4_signals_reuse_the_serving_state():
     assert Fake.calls == 1
     assert np.allclose(fresh[0], reused[0]) and np.allclose(fresh[1], reused[1])
     assert np.allclose(fresh[0], Fake().score_all(State([[10, 11], [12]])), atol=1e-5)
+
+
+def test_sampling_correction_follows_the_coarse_head():
+    from mmrr.v3.ranker.train import Tensors
+
+    t = Tensors.__new__(Tensors)
+    t.candidates = torch.tensor([[5, 6, 7, 8, 9, 0]])
+    t.target = torch.tensor([1])
+    # coarse ranks (lower = better); the head of 2 non-target candidates is positions 3 and 0
+    t.set_sampling(2, 10, coarse_rank=np.array([[2.0, 0.5, 9.0, 1.0, 5.0, 0.0]]))
+    assert (t.log_q[0] < 0).tolist() == [False, False, True, False, True, False]
+    assert torch.allclose(t.log_q[0, 2], torch.log(torch.tensor(2 / 7)))
+    t.set_sampling(2, 10)   # pool order: the first two non-target candidates are the head
+    assert (t.log_q[0] < 0).tolist() == [False, False, False, True, True, False]
+    t.set_sampling(2, 10, sampled=np.array([[True, True, False, False, False, False]]))
+    assert (t.log_q[0] < 0).tolist() == [True, False, False, False, False, False]

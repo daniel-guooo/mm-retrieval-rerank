@@ -89,16 +89,26 @@ class Tensors:
         self.protected = int((valid.sum() - self.negatives.sum() - has.sum()).item())
         self.log_q = None
 
-    def set_sampling(self, coarse_top: int, pool_k: int) -> None:
-        """Candidates are stored in pool order: the first ``coarse_top`` non-target ones are always kept,
-        the rest are a uniform sample of the remaining pool, kept with probability q."""
+    def set_sampling(self, coarse_top: int, pool_k: int, sampled=None, coarse_rank=None) -> None:
+        """Each group = target + the coarse head (``coarse_top`` non-target candidates, always kept) + a
+        uniform sample of the rest of the pool, kept with probability q. Which candidates were sampled:
+        ``sampled`` (B, C) from the shards when stored; else the head is the ``coarse_top`` non-target
+        candidates with the smallest ``coarse_rank`` (B, C; ties by stored position, as in coarse_order);
+        else (coarse order = pool order) the first ``coarse_top`` non-target ones in stored order."""
         C = self.candidates.shape[1]
         valid = self.candidates > 0
         non_target = valid.clone()
         has = self.target >= 0
         non_target[has, self.target[has]] = False
-        order = torch.cumsum(non_target.long(), dim=1)
-        sampled = non_target & (order > coarse_top)
+        if sampled is not None:
+            sampled = torch.as_tensor(np.asarray(sampled), dtype=torch.bool) & non_target
+        elif coarse_rank is not None:
+            key = torch.as_tensor(np.asarray(coarse_rank, dtype=np.float32)).masked_fill(~non_target, float("inf"))
+            position = torch.argsort(torch.argsort(key, dim=1, stable=True), dim=1)   # rank in coarse order
+            sampled = non_target & (position >= coarse_top)
+        else:
+            order = torch.cumsum(non_target.long(), dim=1)
+            sampled = non_target & (order > coarse_top)
         kept = sampled.sum(1, keepdim=True).clamp_min(1).float()
         q = (kept / max(pool_k - 1 - coarse_top, 1)).clamp(max=1.0)
         self.log_q = torch.where(sampled, torch.log(q).expand(-1, C), torch.zeros(()))
@@ -189,7 +199,12 @@ def fit(cfg: dict, groups_dir: Path, output: Path, *, max_epochs_now: int | None
         train_data = {k: v[index] for k, v in train_data.items()}
     train = Tensors(train_data, item_ids, content, cfg["false_negative_cos"])
     if cfg["sampling_correction"]:
-        train.set_sampling(cfg["coarse_top"], cfg["pool_k"])
+        coarse_rank = None
+        if "sampled" not in train_data and cfg["coarse"] == "seq" and "seq_rank_log" in lay.index:
+            coarse_rank = train_data["features"][..., lay.index["seq_rank_log"]]   # older shards: rebuild the head
+        elif "sampled" not in train_data and cfg["coarse"] == "prerank":
+            raise ValueError("prerank-coarse groups must store the sampled mask")
+        train.set_sampling(cfg["coarse_top"], cfg["pool_k"], train_data.get("sampled"), coarse_rank)
     val = Tensors(val_data, item_ids, content, 1.0)
     mean, std = standardisation(train_data["features"], train_data["candidates"])
     id_init = None

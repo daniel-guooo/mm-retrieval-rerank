@@ -263,19 +263,24 @@ def ws5_train_fold(cfg: dict, fold: int, directory: str | None, limit: int | Non
         qrows = queries.loc[arrays["query_id"][idx]]
         if (qrows["fold"] != fold).any() or (qrows["target"].to_numpy() != arrays["target"][idx]).any():
             raise contracts.ContractError(f"pool fold {fold} rows disagree with the query table")
-        picks, targets = [], []
+        picks, targets, sampled = [], [], []
         for i in idx:
             m = int(arrays["n_candidates"][i])
             if all_candidates:
                 picks.append(np.concatenate([np.arange(m), np.full(C - m, -1)]))
                 targets.append(int(arrays["target_rank"][i]) - 1)
+                sampled.append(np.zeros(C, dtype=bool))
                 continue
             order = coarse_order(cfg, m, arrays["route_ranks"][i, seq] if seq is not None else np.zeros(m),
                                  None if pre is None else pre["scores"][i])
-            pick, t = coarse_pick(m, int(arrays["target_rank"][i]) - 1, order, C, cfg["coarse_top"],
+            target_pos = int(arrays["target_rank"][i]) - 1
+            pick, t = coarse_pick(m, target_pos, order, C, cfg["coarse_top"],
                                   query_rng(cfg["seed"], str(arrays["query_id"][i])))
+            head = order[order != target_pos][:cfg["coarse_top"]]
             picks.append(np.concatenate([pick, np.full(C - len(pick), -1)]))
             targets.append(t)
+            sampled.append(np.concatenate([~np.isin(pick, head) & (pick != target_pos),
+                                           np.zeros(C - len(pick), dtype=bool)]))
         picks = np.stack(picks)
         safe = np.maximum(picks, 0)
         rows_i = idx[:, None]
@@ -297,7 +302,7 @@ def ws5_train_fold(cfg: dict, fold: int, directory: str | None, limit: int | Non
         add({"query_id": arrays["query_id"][idx].astype(str), "user": arrays["user"][idx].astype(str),
                     "fold": np.full(len(idx), fold, dtype=np.int8), "history": hist, "candidates": cands,
                     "features": feats.astype(np.float32), "target_index": np.asarray(targets, dtype=np.int16),
-                    "is_last": qrows["is_last"].to_numpy(dtype=bool),
+                    "is_last": qrows["is_last"].to_numpy(dtype=bool), "sampled": np.stack(sampled),
                     "history_len": np.asarray([min(len(h), cfg["history_len"]) for h in hists], dtype=np.int16)})
         if (lo // BATCH) % 20 == 0:
             print(f"ws5 fold {fold}: {lo + len(idx)}/{n} groups, {perf_counter() - start:.0f}s", flush=True)
