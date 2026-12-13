@@ -154,7 +154,7 @@ def missing_artifacts(cfg: Mapping, seeds=None) -> dict[int, list[str]]:
     """Seed -> chain artifacts not yet published (nothing listed = the seed's chain is complete)."""
     root = paths.shared_root()
     out = {}
-    for seed in seeds or cfg["seeds"]:
+    for seed in (cfg["seeds"] if seeds is None else seeds):
         names = chain_names(cfg, seed)
         out[seed] = [name for name in names.values()
                      if root is None or not (root / "artifacts" / name / "MANIFEST.json").is_file()]

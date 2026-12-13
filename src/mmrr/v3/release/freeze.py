@@ -149,8 +149,16 @@ def queries_entry(splits: Iterable[str] = ("val", "test")) -> dict:
     return {split: query_digest(paths.queries_dir() / f"{split}.parquet", split) for split in splits}
 
 
-def build(cfg: Mapping | None = None, *, verify_artifacts: bool = True, log=print) -> dict:
-    cfg = dict(cfg or spec.load())
+def _release_path(path: Path | None) -> str:
+    path = Path(path or spec.RELEASE_CONFIG).resolve()
+    try:
+        return str(path.relative_to(paths.REPO_ROOT)).replace("\\", "/")
+    except ValueError:      # dry runs on a scratch release config
+        return str(path)
+
+
+def build(release: Path | None = None, *, verify_artifacts: bool = True, log=print) -> dict:
+    cfg = dict(spec.load(release))
     base = spec.base_serve(cfg)
     mainline = spec.mainline_control(cfg)
     expected = spec.serve_config(cfg, mainline["seed"], base=base)
@@ -167,7 +175,7 @@ def build(cfg: Mapping | None = None, *, verify_artifacts: bool = True, log=prin
             chains[control["name"]] = spec.check_chain(spec.serve_config(cfg, control["seed"], base=base))
     log("hashing configs and code")
     record = {"schema": "frozen_v3/1", "created_at": contracts.now(), "frozen": True,
-              "release": {"config": cfg, "config_sha256": config_hash(cfg)},
+              "release": {"path": _release_path(release), "config": cfg, "config_sha256": config_hash(cfg)},
               "mainline": {"seed": mainline["seed"], "serve_config_sha256": config_hash(expected),
                            "chain": spec.chain_names(cfg, mainline["seed"])},
               "chains": chains, "controls": cfg["controls"], "decision": cfg["decision"],
@@ -215,8 +223,10 @@ def verify(frozen: Mapping, *, verify_artifacts: bool = True, log=print) -> list
     """Recompute every hash in a frozen record; returns the differences (empty = reproducible)."""
     cfg = frozen["release"]["config"]
     problems: list[str] = []
-    if config_hash(spec.load()) != frozen["release"]["config_sha256"]:
-        problems.append("configs/v3/release.json changed since the freeze")
+    release = Path(frozen["release"].get("path") or spec.RELEASE_CONFIG)
+    release = release if release.is_absolute() else paths.REPO_ROOT / release
+    if config_hash(spec.load(release)) != frozen["release"]["config_sha256"]:
+        problems.append(f"{release.name} changed since the freeze")
     log("checking configs and code")
     now_configs = config_entry(cfg)
     _diff("configs", {k: frozen["configs"][k] for k in ("sha256", "files")},

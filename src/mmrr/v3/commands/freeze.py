@@ -23,6 +23,7 @@ def add_arguments(p):
     p.add_argument("--check", action="store_true", help="verify the committed frozen_v3.json instead")
     p.add_argument("--frozen", type=Path, help="record to check (default reports/v3/frozen_v3.json)")
     p.add_argument("--dry-run", action="store_true", help="build the record without freezing")
+    p.add_argument("--release", type=Path, help="dry runs only: another release config (default configs/v3/release.json)")
     p.add_argument("--no-verify-artifacts", action="store_true",
                    help="trust each artifact's MANIFEST instead of re-hashing its files (faster; not for the freeze)")
 
@@ -37,8 +38,10 @@ def run(args):
         problems = freeze.verify(record, verify_artifacts=verify)
         print(json.dumps({"frozen_sha256": record["sha256"], "problems": problems, "ok": not problems}, indent=2))
         return 1 if problems else 0
+    if args.release and not args.dry_run:
+        raise ValueError("--release is for --dry-run; the freeze uses configs/v3/release.json")
     if args.dry_run:
-        record = freeze.build(verify_artifacts=verify)
+        record = freeze.build(args.release, verify_artifacts=verify)
         target = paths.V3_OUTPUT / "frozen_v3.dryrun.json"
         target.parent.mkdir(parents=True, exist_ok=True)
         save_json(target, record)
