@@ -1,11 +1,24 @@
 {
   "_owner": "WS7",
-  "_note": "WS9 freezes this file. Every stage falls back to the next one, finally to frozen V2.",
-  "user_model": null,
-  "retrieval": "configs/v3/retrieval.json",
-  "prerank": "configs/v3/prerank.json",
-  "ranker": "configs/v3/ranker.json",
+  "_note": "WS9 freezes this file. Design doc 9.2/9.3. Paths take shared:/output:/data: prefixes or are repo-relative. Each null stage takes its fallback (see src/mmrr/v3/serve.py). To switch on V3 modules: user_model = {\"path\": \"shared:artifacts/ws4/<name>\", \"fold\": null}; retrieval = {\"factory\": \"module:function\", \"config\": \"configs/v3/retrieval.json\"}; prerank / ranker = {\"factory\": \"module:function\", \"path\": \"shared:artifacts/...\"}.",
+  "k": 10,
+  "history_len": 50,
   "slate": "configs/v3/slate.json",
-  "latency_budget_ms": 50,
-  "fallback": ["v3", "v3_no_ranker", "v2_frozen"]
+  "user_model": null,
+  "retrieval": null,
+  "prerank": null,
+  "ranker": null,
+  "v2": {
+    "dataset": "microlens",
+    "cache": "output:emb/clip-vit-b32/microlens",
+    "v2_config": "configs/v2/e1.json",
+    "interest": "shared:seed_outputs/v2_frozen_models/models/din-tower",
+    "towers": "shared:seed_outputs/v2_frozen_models/towers",
+    "lightgbm": null,
+    "k": 400
+  },
+  "rrf_constant": 60,
+  "prerank_keep": 200,
+  "deadline_ms": 45.0,
+  "latency_budget_ms": 50.0
 }
