@@ -1,10 +1,54 @@
 {
   "_owner": "WS6",
-  "_note": "Template from design doc section 8.",
+  "_note": "Design doc section 8. pool=v2_top400 is the stand-in until WS5 pool_v1; user_model=content is the stand-in until WS4.",
+  "pool": "v2_top400",
+  "pool_artifact": "pool_v1",
+  "coarse": "seq",
+  "prerank_artifact": "prerank_v1",
+  "pool_k": 400,
+  "pool_history_len": 5,
+  "history_len": 50,
   "candidates_per_group": 200,
+  "coarse_top": 150,
+  "shard_size": 8192,
+  "user_model": "content",
+  "user_model_artifact": "user_model_idclip_v1_s2025",
+  "vectors": "aligned_v1",
+  "semantic_ids": "aligned_v1",
+  "model": {
+    "arch": "rankmixer",
+    "width": 64,
+    "heads": 4,
+    "blocks": 2,
+    "ffn_mult": 2,
+    "dropout": 0.1,
+    "item_id": "random",
+    "id_dim": 64,
+    "content_input": true,
+    "target_attention": true,
+    "history_cap": 50,
+    "drop_groups": [],
+    "id_dropout": 0.2
+  },
   "loss": "group_softmax",
   "hardness_alpha": 1.0,
   "false_negative_cos": 0.95,
-  "init_from_user_model": true,
-  "seeds": [2025, 2026, 2027]
+  "sampling_correction": true,
+  "training": {
+    "lr": 0.0005,
+    "weight_decay": 0.01,
+    "batch_groups": 256,
+    "epochs": 10,
+    "patience": 2,
+    "data": "all_prefixes",
+    "data_fraction": 1.0,
+    "threads": 4,
+    "exclude_folds": []
+  },
+  "seed": 2025,
+  "seeds": [
+    2025,
+    2026,
+    2027
+  ]
 }

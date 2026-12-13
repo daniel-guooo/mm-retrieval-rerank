@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "git_commit": "8180bc16250ff63391aecbe1f1cd4208567dd7a6",
+  "created_at": "2026-12-13T06:29:34+00:00",
+  "run_id": "ws2-itemknn-h5-s2025",
+  "workstream": "WS2",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 5,
+  "seed": 2025,
+  "metrics": {
+    "HR@1": 0.0252,
+    "HR@3": 0.054,
+    "HR@10": 0.0996,
+    "HR@20": 0.128,
+    "HR@50": 0.1688,
+    "NDCG@3": 0.042009107465714825,
+    "NDCG@10": 0.0584299725800646,
+    "MRR": 0.05035067681813327,
+    "Recall@100": 0.2104,
+    "Recall@200": 0.2542,
+    "Recall@400": 0.3028,
+    "noexcl_HR@10": 0.0978,
+    "noexcl_NDCG@10": 0.057369834381538996,
+    "noexcl_Recall@400": 0.3028
+  },
+  "config_sha256": "c0b1b37796c1d1f1ff5cbfb94c5951073b303378fdffee73f614e874eed1c079",
+  "artifact_dir": "eval/ws2-itemknn-h5-s2025",
+  "model": "itemknn",
+  "config": {
+    "model": "itemknn",
+    "history_len": 5,
+    "seed": 2025,
+    "params": {
+      "alpha": 0.5,
+      "shrink": 50.0,
+      "neighbors": 0,
+      "window": 0,
+      "forward": 1.0,
+      "decay": 0.8,
+      "pop_weight": 0.0
+    },
+    "catalog": "emb/clip-vit-b32/microlens/item_ids.npy",
+    "catalog_sha256": "e27dd44104a7a8d6bc5c9ec3675df0c79ce2a3cd1c5112f19c76d396e0078847"
+  },
+  "rank_rule": "full catalog, history items excluded, rank = 1 + higher + floor(ties / 2); Recall@K from the same rank",
+  "deterministic": true,
+  "queries_sha256": "4cabbb042b5bf680ae03ac8f03fdaf1019a88a32e2b90fe4b2288ee22a87f7ae",
+  "seconds": 3.9
+}
