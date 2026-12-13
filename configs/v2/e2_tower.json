@@ -1,0 +1,12 @@
+{
+  "seed": 2025,
+  "folds": 5,
+  "history_length": 5,
+  "model": {"width": 64, "heads": 2, "layers": 1, "dropout": 0.1, "id_dropout": 0.2, "features": "multimodal"},
+  "training": {"epochs": 2, "batch_size": 256, "learning_rate": 0.001, "temperature": 0.07},
+  "retrieval": {
+    "rrf_constant": 60,
+    "weights": {"clip": 1, "covisit": 1, "transition": 2, "two_tower": 1},
+    "budgets": [400]
+  }
+}

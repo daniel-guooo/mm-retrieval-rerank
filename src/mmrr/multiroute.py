@@ -1,4 +1,20 @@
-"""Priority quota union: fusion, text, image; backfill duplicates within each route."""
+"""Candidate merging and reciprocal rank fusion."""
+
+TOWER_ROUTES = ("clip", "covisit", "transition", "two_tower")
+V2_METHODS = {
+    "v2-hybrid": TOWER_ROUTES[:-1],
+    "two-tower": ("two_tower",),
+    "hybrid-two-tower": TOWER_ROUTES,
+}
+
+
+def reciprocal_rank_scores(routes, weights, constant=60):
+    scores = {}
+    for route, weight in zip(routes, weights, strict=True):
+        ranks = {item: rank for rank, item in enumerate(route, 1)}
+        for item, rank in ranks.items():
+            scores[item] = scores.get(item, 0.0) + weight / (constant + rank)
+    return scores
 
 
 def quota_union(routes, quotas):
@@ -18,7 +34,7 @@ def quota_union(routes, quotas):
         if added != quota:
             raise ValueError('Route depth insufficient to fill unique quota')
     # Ordering only: unweighted RRF using available route ranks; does not select candidates.
-    rank_maps = [{item: rank for rank, item in enumerate(route, 1)} for route in routes]
-    scores = [sum(1 / (60 + ranks[item]) for ranks in rank_maps if item in ranks) for item in chosen]
+    fused = reciprocal_rank_scores(routes, [1] * len(routes))
+    scores = [fused[item] for item in chosen]
     order = sorted(range(len(chosen)), key=lambda i: (-scores[i], chosen[i]))
     return [chosen[i] for i in order], [scores[i] for i in order], [sources[i] for i in order]

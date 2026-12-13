@@ -4,6 +4,14 @@
 
 Paper | Interactive Demo (Coming Soon) | [Models](https://github.com/daniel-guooo/mm-retrieval-rerank/releases/tag/microlens-artifacts-20261204)
 
+## Frozen V2
+
+The frozen V2 pipeline retrieves a Top‑400 pool with CLIP, co-visitation and ordered transitions, then ranks it with a DIN model that uses two-tower features. On the 5,000-user official test split, it achieved **11.64% HR@10 and 0.07199 NDCG@10**. The experiment index links data preparation, training, evaluation, single-request inference and artifact checksums. [V2 experiment index](docs/v2_experiment_index.md) · [Official test report](reports/retrieval/v2-e4-validation.md)
+
+V2.1 evaluates candidate slots for tower-only items under the same Top‑400 budget, with matched five-fold training and a second seed. [V2.1 quota validation](reports/retrieval/v2-quota-validation.md)
+
+## V1 course experiments
+
 A CMU 18-794 course project. On the MicroLens subset released with HaNoRec, a frozen CLIP model retrieves candidates from the full catalog, and Qwen2.5-VL-3B-Instruct then scores each candidate individually to predict the next short video a user will watch. The project compares random full-catalog negatives with retrieved negatives, and evaluates SFT, DPO, and a HaNoRec-style variant on the same candidate sets.
 
 <p align="center">

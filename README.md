@@ -4,6 +4,16 @@
 
 Paper | Interactive Demo (Coming Soon) | [Models](https://github.com/daniel-guooo/mm-retrieval-rerank/releases/tag/microlens-artifacts-20261204)
 
+## V2 冻结版
+
+V2 使用 CLIP、共现和顺序转移召回 Top‑400，再用带双塔特征的 DIN 排序。在 5,000 名官方测试用户上，冻结配置的 **HR@10 为 11.64%，NDCG@10 为 0.07199**。四路召回、离线 Qwen 封面特征和近重复抑制均有独立对照。
+
+从数据准备、训练和固定候选评估到单请求演示，都可以从复现索引开始。索引里有实验配置、模型 SHA‑256 和结果路径。[V2 复现索引](docs/v2_experiment_index.md) · [官方测试报告](reports/retrieval/v2-e4-validation.md) · [运行手册](docs/v2_serving.md)
+
+V2.1 在固定 Top‑400 预算下研究如何分配双塔独家候选名额，并用匹配的五折训练和两个种子复核。[V2.1 配额验证](reports/retrieval/v2-quota-validation.md)
+
+## V1 课程实验
+
 CMU 18-794 课程项目。在 HaNoRec 发布的 MicroLens 子集上，用冻结的 CLIP 从全库召回候选，再用 Qwen2.5-VL-3B-Instruct 对候选逐个打分，预测用户下一次观看的短视频。项目比较全库随机负例和召回负例，并在同一套候选上评估 SFT、DPO 和 HaNoRec 改法。
 
 <p align="center">
@@ -37,7 +47,7 @@ CMU 18-794 课程项目。在 HaNoRec 发布的 MicroLens 子集上，用冻结�
 
 - **SFT 和 DPO 的已完成对照中，随机负例表现更好。** SFT random 在 2025 和 2026 的 NDCG@10 分别提高 **+0.01408** 和 **+0.01303**，DPO random 在 2025 提高 **+0.01095**。三个配对 bootstrap 95% 区间均高于零。2026 的两组 SFT 使用不同的 GPU 环境。
 - **两组 HaNoRec 呈现不同结果。** Seed 2025 中，HaNoRec retrieved 相对同采样的 DPO 将 NDCG@10 从 **0.01857** 提到 **0.02834**，HaNoRec random 则从 **0.02952** 降到 **0.02731**。HaNoRec 内部，retrieved 的 NDCG@10 高出 **0.00103**，HR@10 相差 **0.10 个百分点**且配对 95% 区间包含零。HaNoRec 与 DPO 使用不同的训练硬件和软件环境。
-- **当前最高点估计是 DPO random 2025。** HR@10 为 **5.24%**，NDCG@10 为 **0.02952**。相对其 SFT random 起点，NDCG@10 增量为 **+0.00135**，95% 区间 **[−0.00030, +0.00311]**，仍不足以确认 DPO 的额外收益。
+- **V1 验证集最高点估计是 DPO random 2025。** HR@10 为 **5.24%**，NDCG@10 为 **0.02952**。相对其 SFT random 起点，NDCG@10 增量为 **+0.00135**，95% 区间 **[−0.00030, +0.00311]**，仍不足以确认 DPO 的额外收益。
 - **召回和重排各有瓶颈。** 90.02% 的目标未进入候选集。在已召回的 499 人中，DPO random 2025 的条件 HR@10 从 CLIP 的 **30.26%** 提高到 **52.51%**。在 L40S 的 Top-100 单查询试测中，候选 batch 1 的 CPU 召回 P50 约 **6.15 毫秒**，Qwen 重排 P50 约 **12.83 秒**。
 
 **Seed 2025 的六组验证对照已齐**，加上 seed 2026 的两组 SFT，共有 **8 组已核验的训练结果**。其余种子和冻结测试集结果待补。完整的条件指标、配对区间、耗时及复现记录见 [MicroLens 实验报告](reports/microlens_validation_report.md)。

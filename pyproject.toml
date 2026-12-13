@@ -7,6 +7,10 @@ name = "mmrr"
 version = "0.1.0"
 requires-python = ">=3.10"
 
+[project.optional-dependencies]
+ranker = ["lightgbm>=4.6,<5", "numpy"]
+semantic = ["scikit-learn>=1.3,<2"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

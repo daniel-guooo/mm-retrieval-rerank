@@ -17,3 +17,6 @@ outputs/
 
 # Downloaded AWS experiment backups
 /mmrr-aws-*/
+
+# keys
+*.pem

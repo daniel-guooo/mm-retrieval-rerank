@@ -13,12 +13,14 @@ from transformers import Trainer, TrainingArguments, set_seed
 from mmrr.artifacts import adapter_fingerprint, load_json, new_directory, require_new, save_json, sha256, verified_sidecar
 from mmrr.data.loaders import load_catalog
 from mmrr.io import read_jsonl
-from mmrr.models.preference import AnswerHead, nodo_noise, preference_loss
+from mmrr.models.preference import AnswerHead, nodo_noise, pairwise_margin_loss, preference_loss
 from mmrr.models.qwen_prompt import PromptConfig, build_messages, yes_no_token_ids
 from mmrr.models.qwen_scorer import load_qwen, qwen_prompt_inputs
 from mmrr.paths import DATA_ROOT
 
 ATTENTION_AND_MLP = r"model\.layers\.\d+\.(self_attn\.(q|k|v|o)_proj|mlp\.(gate|up|down)_proj)"
+SHORTLIST_STAGES = {"shortlist-sft", "pairwise"}
+REFERENCE_STAGES = {"dpo", "hanorec"}
 
 
 def complete_checkpoint(output):
@@ -63,6 +65,19 @@ class PointwiseCollator:
         return inputs
 
 
+def paired_prompts(row):
+    for key, label in (("positive_item", "Yes"), ("negative_item", "No")):
+        yield {"history": row["history"], "candidate": row[key], "chosen": label}
+
+
+class ShortlistCollator(PointwiseCollator):
+    def check_answer_tokens(self, example):
+        super().check_answer_tokens(next(paired_prompts(example)))
+
+    def __call__(self, pairs):
+        return super().__call__([prompt for pair in pairs for prompt in paired_prompts(pair)])
+
+
 class PointwiseTrainer(Trainer):
     def __init__(self, *args, stage, yes_id, beta, sigma, **kwargs):
         super().__init__(*args, **kwargs)
@@ -79,7 +94,7 @@ class PointwiseTrainer(Trainer):
         hardness = inputs.pop("hardness", None)
         if self.stage == "hanorec" and hardness is None:
             raise ValueError("HaNoRec requires hardness for every example")
-        if self.stage != "sft":
+        if self.stage in REFERENCE_STAGES:
             was_training = model.training
             model.eval()
             try:
@@ -89,8 +104,10 @@ class PointwiseTrainer(Trainer):
                 model.train(was_training)
         outputs = model(**inputs, use_cache=False)
         answers = outputs.logits[:, -1, :]
-        if self.stage == "sft":
+        if self.stage in ("sft", "shortlist-sft"):
             loss = F.cross_entropy(answers.float(), labels)
+        elif self.stage == "pairwise":
+            loss = pairwise_margin_loss(answers[:, 0])
         else:
             loss = preference_loss(answers[:, 0], reference, labels.eq(self.yes_id),
                                    self.beta, hardness if self.stage == "hanorec" else None)
@@ -103,13 +120,16 @@ def train_adapter(args):
     if args.precision == "bf16" and not torch.cuda.is_bf16_supported():
         raise RuntimeError("This GPU cannot run BF16. Select an available GPU or use --precision fp16")
     if (args.stage == "sft") != (args.sft_adapter is None):
-        raise ValueError("DPO and HaNoRec require --sft-adapter; SFT starts from the base model")
+        raise ValueError("Only base SFT starts without --sft-adapter")
     if args.stage == "hanorec" and args.batch_size < 3:
         raise ValueError("HaRS requires --batch-size >= 3 per microbatch; gradient accumulation is separate")
     input_meta = verified_sidecar(args.examples)
     if input_meta["split"] != "train":
         raise ValueError("Training requires a prepared train artifact")
     dataset = input_meta["dataset"]
+    shortlist = args.stage in SHORTLIST_STAGES
+    if shortlist != (input_meta.get("format") == "shortlist_pairs_v1"):
+        raise ValueError("Shortlist stages require a nested cross-fitted pair artifact")
     if sha256(DATA_ROOT / dataset / "train.tsv") != input_meta["train_sha256"]:
         raise ValueError("train.tsv differs from the source used to build these examples")
     if args.stage == "hanorec" and not input_meta.get("neighbors_sha256"):
@@ -121,8 +141,12 @@ def train_adapter(args):
         raise ValueError("Training example count does not match the artifact")
     if args.stage == "hanorec" and len(rows) < args.batch_size:
         raise ValueError("Need at least one full HaRS microbatch")
-    if any({row["chosen"], row["rejected"]} != {"Yes", "No"}
-           or (row["chosen"] == "Yes") != (row["candidate"] == row["positive_item"]) for row in rows):
+    if shortlist:
+        if any(row["positive_item"] == row["negative_item"] or not row["history"]
+               or row["negative_item"] in row["history"] for row in rows):
+            raise ValueError("Invalid shortlist pair")
+    elif any({row["chosen"], row["rejected"]} != {"Yes", "No"}
+             or (row["chosen"] == "Yes") != (row["candidate"] == row["positive_item"]) for row in rows):
         raise ValueError("Invalid pointwise training label")
 
     parent = adapter_fingerprint(args.sft_adapter)
@@ -160,11 +184,12 @@ def train_adapter(args):
     started = time.perf_counter()
     set_seed(args.seed)
     model, processor = load_qwen(args.model, "cuda", args.precision, args.revision, args.sft_adapter)
-    collator = PointwiseCollator(dataset, load_catalog(dataset, include_interaction_ids=False),
-                                 processor, prompt, args.max_tokens)
+    collator_type = ShortlistCollator if shortlist else PointwiseCollator
+    collator = collator_type(dataset, load_catalog(dataset, include_interaction_ids=False),
+                             processor, prompt, args.max_tokens)
     collator.check_answer_tokens(rows[0])
     yes, no = collator.answer_ids["Yes"], collator.answer_ids["No"]
-    model.lm_head = AnswerHead(model.lm_head, yes, no, args.stage != "sft")
+    model.lm_head = AnswerHead(model.lm_head, yes, no, args.stage in REFERENCE_STAGES or args.stage == "pairwise")
     model.config.use_cache = False
     model = get_peft_model(model, LoraConfig(
         r=args.rank, lora_alpha=args.lora_alpha, lora_dropout=args.lora_dropout,
@@ -179,7 +204,7 @@ def train_adapter(args):
         max_steps=args.max_steps, learning_rate=args.lr, bf16=args.precision == "bf16",
         fp16=args.precision == "fp16", gradient_checkpointing=True,
         gradient_checkpointing_kwargs={"use_reentrant": False}, remove_unused_columns=False,
-        dataloader_drop_last=args.stage != "sft", dataloader_num_workers=0, optim="adamw_torch",
+        dataloader_drop_last=args.stage in REFERENCE_STAGES, dataloader_num_workers=0, optim="adamw_torch",
         lr_scheduler_type="cosine", save_steps=args.save_steps, save_total_limit=2,
         logging_steps=10, report_to=[], seed=args.seed, data_seed=args.seed,
         save_safetensors=True,
