@@ -17,7 +17,9 @@ milliseconds through the bucket's training quantiles (for XAUC across buckets).
 
 Backbones: ``shared_bottom`` (one MLP, task towers), ``mmoe`` (``experts`` MLP experts, a softmax gate
 per task) and ``ple`` (one CGC extraction layer: one task-specific expert per task + ``shared_experts``
-shared experts, a gate per task over its own and the shared experts).
+shared experts, a gate per task over its own and the shared experts). ``rankmixer`` is the WS6 control:
+WS6's RankMixer blocks (``mmrr.v3.ranker.model.RankMixerBlock``, width / blocks / FFN multiplier read from
+``configs/v3/ranker.json``) over 8 feature-group tokens, mean-pooled into the task towers.
 """
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from mmrr.artifacts import sha256
+from mmrr.v3 import paths
 from mmrr.v3.data import kuairand as K
 from mmrr.v3.feedback import kr_metrics as KM
 
@@ -164,6 +167,21 @@ def mlp(sizes: list[int], dropout: float, last_activation: bool = True) -> nn.Se
     return nn.Sequential(*layers)
 
 
+def ws6_mixer_settings() -> dict:
+    """Width / blocks / FFN multiplier of WS6's ranker (configs/v3/ranker.json), for the ``rankmixer`` control."""
+    import json
+    path = paths.CONFIG_DIR / "ranker.json"
+    model = json.loads(path.read_text(encoding="utf-8")).get("model", {}) if path.exists() else {}
+    return {"width": int(model.get("width", 64)), "blocks": int(model.get("blocks", 2)),
+            "ffn_mult": int(model.get("ffn_mult", 2))}
+
+
+# token groups of the rankmixer control: (name, number of d-wide field embeddings)
+# (in the order of ``MultiTaskRanker.features``)
+MIXER_TOKENS = (("user_id", 1), ("item_id", 1), ("user_profile", 8), ("user_onehot", 18), ("item_fields", 6),
+                ("context", 4), ("target_attention", 1), ("history_mean", 1))
+
+
 class MultiTaskRanker(nn.Module):
     def __init__(self, prep: Prepared, cfg: Mapping):
         super().__init__()
@@ -185,6 +203,18 @@ class MultiTaskRanker(nn.Module):
         out = hidden[-1]
         if self.arch == "shared_bottom":
             self.bottom = mlp([width] + hidden, drop)
+        elif self.arch == "rankmixer":
+            from mmrr.v3.ranker.model import RankMixerBlock
+            mix = ws6_mixer_settings()
+            sizes = [n for _, n in MIXER_TOKENS]
+            if sum(sizes) != n_fields:
+                raise ValueError(f"rankmixer tokens cover {sum(sizes)} fields, the model has {n_fields}")
+            self.token_sizes = [n * d for n in sizes]
+            self.token_proj = nn.ModuleList(nn.Linear(n, mix["width"]) for n in self.token_sizes)
+            self.blocks = nn.ModuleList(RankMixerBlock(len(sizes), mix["width"], mix["ffn_mult"], 0.0)
+                                        for _ in range(mix["blocks"]))
+            self.pool_drop = nn.Dropout(drop)
+            out = mix["width"]
         elif self.arch == "mmoe":
             self.experts = nn.ModuleList(mlp([width] + hidden, drop) for _ in range(cfg["experts"]))
             self.gates = nn.ModuleList(nn.Linear(width, cfg["experts"]) for _ in self.tasks)
@@ -222,6 +252,12 @@ class MultiTaskRanker(nn.Module):
         if self.arch == "shared_bottom":
             shared = self.bottom(x)
             inputs = [shared] * len(self.tasks)
+        elif self.arch == "rankmixer":
+            chunks = torch.split(x, self.token_sizes, dim=-1)
+            z = torch.stack([proj(c) for proj, c in zip(self.token_proj, chunks)], 1)   # (B, T, W)
+            for block in self.blocks:
+                z = block(z)
+            inputs = [self.pool_drop(z.mean(1))] * len(self.tasks)
         elif self.arch == "mmoe":
             experts = torch.stack([e(x) for e in self.experts], 1)          # (B, E, o)
             inputs = [(torch.softmax(g(x), -1)[..., None] * experts).sum(1) for g in self.gates]

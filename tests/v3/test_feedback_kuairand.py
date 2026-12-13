@@ -110,7 +110,7 @@ def _prepared(rng, n=600, n_users=30, n_items=50, hist=6):
                         np.linspace(0, 30_000, 11), {})
 
 
-@pytest.mark.parametrize("arch", ["shared_bottom", "mmoe", "ple"])
+@pytest.mark.parametrize("arch", ["shared_bottom", "mmoe", "ple", "rankmixer"])
 def test_multitask_models_train_and_predict(arch):
     rng = np.random.default_rng(3)
     prep = _prepared(rng)

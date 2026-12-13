@@ -79,7 +79,7 @@ KUAIRAND = {
 }
 
 SCHEMA = {"temporal": TEMPORAL, "kuairand": KUAIRAND}
-ARCHS = ("shared_bottom", "mmoe", "ple")
+ARCHS = ("shared_bottom", "mmoe", "ple", "rankmixer")
 TASKS = ("click", "long_view", "like", "hate", "watch")
 TRANSFORMS = ("rank", "log", "linear")
 
