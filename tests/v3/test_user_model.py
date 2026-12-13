@@ -59,7 +59,8 @@ def world(tmp_path_factory):
 
 
 def tiny(**overrides):
-    cfg = settings.load(overrides={"width": 16, "layers": 1, "heads": 2, "ffn_mult": 2, "batch_targets": 64,
+    cfg = settings.load(overrides={"item_encoding": ["id", "content"], "content_vectors": "clip", "semantic_ids": "",
+                                   "width": 16, "layers": 1, "heads": 2, "ffn_mult": 2, "batch_targets": 64,
                                    "max_epochs": 3, "patience": 5, "interest_heads": 2, "interest_epochs": 2,
                                    "interest_quota": 5, "id_min_freq": 2, **overrides})
     return cfg
@@ -326,3 +327,37 @@ def test_export_record_and_publish(world, trained, tmp_path, monkeypatch):
 def test_cli_lists_user_model_commands():
     from mmrr.v3 import cli
     assert {"v3-fit-user-model", "v3-export-user-model"} <= set(cli.discover())
+
+
+def test_fit_command_runs_folds_in_order_with_epoch_cap(world, tmp_path, monkeypatch):
+    from mmrr.v3 import cli
+    from mmrr.v3.commands import fit_user_model
+    out = tmp_path / "run"
+    base = ["v3-fit-user-model", "--run-id", "x", "--seed", "3", "--fold", "all", "--threads", "1",
+            "--output-root", str(out), "--queries-dir", str(world["queries"]), "--clip-dir", str(world["clip"]),
+            "--set", "width=16", "--set", "layers=1", "--set", "heads=2", "--set", "ffn_mult=2",
+            "--set", "batch_targets=64", "--set", "max_epochs=3", "--set", "interest_heads=2",
+            "--set", "interest_epochs=1", "--set", "interest_quota=5", "--set", 'item_encoding=["id","content"]',
+            "--set", 'content_vectors="clip"', "--set", 'semantic_ids=""']
+    calls = []
+
+    class Paused:
+        def __init__(self, cfg, seed, fold, out, **kw):
+            calls.append((fold, kw["max_epochs"]))
+            (out).mkdir(parents=True, exist_ok=True)
+
+        def run(self, minutes):
+            return "paused"
+
+    monkeypatch.setattr(fit_user_model, "Trainer", Paused)
+    assert cli.main(base) == 75 and calls == [(None, None)]       # a paused full model blocks every fold
+    calls.clear()
+    assert cli.main(base[:6] + ["folds"] + base[7:]) == 75 and calls == []   # folds wait for the full model
+    monkeypatch.undo()
+    assert cli.main(base + ["--max-minutes", "5"]) == 0
+    full = json.loads((out / "full" / "meta.json").read_text())
+    for fold in range(5):
+        meta = json.loads((out / f"fold{fold}" / "meta.json").read_text())
+        assert meta["max_epochs"] == full["best_epoch"] and meta["epochs_run"] <= full["best_epoch"]
+    summary = export.assemble(out, [None, *range(5)])
+    assert summary["run_id"] == "run" and len(summary["folds"]) == 6
