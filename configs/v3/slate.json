@@ -5,7 +5,7 @@
   "window": 50,
   "vectors": "aligned_v1",
   "semantic_ids": "aligned_v1",
-  "mmr": {"enabled": true, "lambda": 0.4},
+  "mmr": {"enabled": true, "lambda": 0.5},
   "dispersal": {"enabled": false, "adjacent_keys": ["semantic_id_level1", "primary_hashtag"],
                 "cluster_key": "semantic_id_level1", "max_per_cluster": 3, "cap_window": 10},
   "explore": {"enabled": true, "position": 8, "routes": ["explore", "cold"], "fallback_max_train_freq": 10,
