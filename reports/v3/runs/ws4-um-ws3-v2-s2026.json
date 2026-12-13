@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "git_commit": "dd7de140ae875ee4962b4b6d5b91ec4db135137f",
+  "created_at": "2026-12-13T09:57:52+00:00",
+  "run_id": "ws4-um-ws3-v2-s2026",
+  "workstream": "WS4",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 50,
+  "seed": 2026,
+  "metrics": {
+    "Recall@100": 0.336,
+    "Recall@200": 0.4286,
+    "Recall@400": 0.5356,
+    "HR@1": 0.0276,
+    "HR@3": 0.064,
+    "HR@10": 0.1248,
+    "HR@20": 0.1716,
+    "HR@50": 0.2536,
+    "NDCG@3": 0.048340037219286286,
+    "NDCG@10": 0.06968401605430265,
+    "MRR": 0.06128435023886304,
+    "coverage@10": 0.290738813735692,
+    "lowfreq_HR@10": 0.025,
+    "lowfreq_Recall@400": 0.2784090909090909,
+    "p95_ms": 1.5930935504002262
+  },
+  "config_sha256": "e9a797317752d4280fafff259cf5f0520272ba45c31238c36dd15252c07b6f4f",
+  "artifact_dir": "artifacts/ws4/user_model_ws3_v2_s2026",
+  "item_encoding": [
+    "id",
+    "semantic_id",
+    "content"
+  ],
+  "loss": "full_softmax_ce",
+  "folds": [
+    "fold0",
+    "fold1",
+    "fold2",
+    "fold3",
+    "fold4",
+    "full"
+  ],
+  "paired_vs_v2": {
+    "HR@10": {
+      "metric": "HR@10",
+      "n": 5000,
+      "baseline": 0.114,
+      "variant": 0.1248,
+      "diff": 0.0108,
+      "ci_low": 0.0026,
+      "ci_high": 0.0194,
+      "significant": true
+    },
+    "NDCG@10": {
+      "metric": "NDCG@10",
+      "n": 5000,
+      "baseline": 0.06607917096244857,
+      "variant": 0.06968401605430265,
+      "diff": 0.0036048450918540736,
+      "ci_low": -0.0011905632692286012,
+      "ci_high": 0.008653699939108268,
+      "significant": false
+    }
+  },
+  "note": "WS4 v2: ID + WS3 semantic IDs + WS3 aligned vectors (fold k uses fold k), cosine/0.07, EMA 0.999, lr decay 24, bf16; seed 2026; full + fold0..4"
+}

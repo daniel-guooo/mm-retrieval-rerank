@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "git_commit": "8180bc16250ff63391aecbe1f1cd4208567dd7a6",
+  "created_at": "2026-12-13T06:30:15+00:00",
+  "run_id": "ws2-v2-sasrec-bce-h5-s2025",
+  "workstream": "WS2",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 5,
+  "seed": 2025,
+  "metrics": {
+    "HR@1": 0.0004,
+    "HR@3": 0.0022,
+    "HR@10": 0.0072,
+    "HR@20": 0.0102,
+    "HR@50": 0.0192,
+    "NDCG@3": 0.0014571157042857492,
+    "NDCG@10": 0.003230006973255584,
+    "MRR": 0.003716616162113664,
+    "Recall@100": 0.043,
+    "Recall@200": 0.0798,
+    "Recall@400": 0.1388,
+    "noexcl_HR@10": 0.007,
+    "noexcl_NDCG@10": 0.002913680597659193,
+    "noexcl_Recall@400": 0.1386
+  },
+  "config_sha256": "0cccd892949cb28a46808f48b8c754bb64ad46738753870d23a87cdcb7160836",
+  "artifact_dir": "eval/ws2-v2-sasrec-bce-h5-s2025",
+  "model": "v2_sasrec_bce",
+  "config": {
+    "model": "v2_sasrec_bce",
+    "history_len": 5,
+    "seed": 2025,
+    "params": {
+      "epochs": 3,
+      "batch_size": 256
+    },
+    "catalog": "emb/clip-vit-b32/microlens/item_ids.npy",
+    "catalog_sha256": "e27dd44104a7a8d6bc5c9ec3675df0c79ce2a3cd1c5112f19c76d396e0078847"
+  },
+  "rank_rule": "full catalog, history items excluded, rank = 1 + higher + floor(ties / 2); Recall@K from the same rank",
+  "deterministic": false,
+  "queries_sha256": "4cabbb042b5bf680ae03ac8f03fdaf1019a88a32e2b90fe4b2288ee22a87f7ae",
+  "seconds": 32.3
+}

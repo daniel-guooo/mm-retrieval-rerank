@@ -19,6 +19,11 @@ def add_arguments(p):
     p.add_argument("--bench", type=int, default=200, help="single-thread latency users (0 = skip)")
     p.add_argument("--publish", help="publish the run dir as artifacts/ws5/<name>")
     p.add_argument("--record", action="store_true")
+    p.add_argument("--teacher", help="WS6 artifact dir with teacher/train/fold{k}_scores.npz (distill_from=ranker)")
+    p.add_argument("--ranker-val", help="WS6 artifact dir with teacher/val/scores.npz: ranker top-10 retention "
+                                        "(default: --teacher)")
+    p.add_argument("--evaluate", help="existing v3-prerank run dir or artifacts/ws5/prerank_*: skip training, "
+                                      "score validation with its model_full.pt and report ranker retention")
 
 
 def run(args):
@@ -59,6 +64,20 @@ def run(args):
 
     backend, freq = backend_for(None)
     val = from_candidate_rows(read_candidate_file(pool_dir / "val" / "candidates.jsonl"), routes, backend, freq)
+    ranker_dir = Path(args.ranker_val or args.teacher or "").expanduser() if (args.ranker_val or args.teacher) else None
+    ranker_val = ranker_dir / "teacher" / "val" / "scores.npz" if ranker_dir else None
+    if ranker_val is not None and not ranker_val.exists():
+        print(f"no {ranker_val}: ranker retention skipped", flush=True)
+        ranker_val = None
+    if args.evaluate:
+        model, _ = pr.load_model(Path(args.evaluate).expanduser() / "model_full.pt")
+        scores = score_arrays(model, val)
+        metrics = {"evaluated": str(args.evaluate), "val": pr.ordering_metrics(val, scores)}
+        if ranker_val is not None:
+            metrics["ranker"] = pr.ranker_metrics(val, scores, pr.load_teacher(ranker_val, val), cfg["keep"])
+        save_json(out / "metrics.json", metrics)
+        print(json.dumps(metrics, indent=2))
+        return
     queries = read_queries("train")
     histories = dict(zip(queries["query_id"], queries["history"]))
     folds = []
@@ -66,13 +85,18 @@ def run(args):
         b, f = backend_for(k)
         folds.append(from_train_fold(pool_dir, k, b, f, histories))
         print(f"fold {k}: {len(folds[-1])} training requests with the target in the pool", flush=True)
-    teachers = [pr.teacher_scores(d, cfg["distill_from"]) for d in folds]
+    teacher_dir = Path(args.teacher).expanduser() if args.teacher else None
+    teachers = [pr.teacher_scores(d, cfg["distill_from"],
+                                  teacher_dir / "teacher" / "train" / f"fold{k}_scores.npz" if teacher_dir else None)
+                for k, d in enumerate(folds)]
     teachers = None if all(t is None for t in teachers) else teachers
 
     model, history = fit(folds, cfg, val, teachers)
     pr.save_model(model, out / "model_full.pt", cfg, routes, None, history)
     scores = score_arrays(model, val)
     metrics = {"val": pr.ordering_metrics(val, scores), "history_full": history}
+    if ranker_val is not None:
+        metrics["ranker"] = pr.ranker_metrics(val, scores, pr.load_teacher(ranker_val, val), cfg["keep"])
     items, values = top_k(scores, val.item_ids, cfg["keep"])
     rows = [{"query_id": str(q), "candidates": c, "scores": s} for q, c, s in zip(val.query_id, items, values)]
     (out / "val").mkdir(exist_ok=True)
@@ -118,6 +142,7 @@ def run(args):
             "artifact_dir": str(out.relative_to(paths.OUTPUT_ROOT)),
             "metrics": {"Recall@100": v["prerank"]["@100"], "Recall@200": v["prerank"]["@200"],
                         "pool_recall": v["pool_recall"], "retention@200": v["retention@200"],
+                        "ranker_hit_retention": metrics.get("ranker", {}).get("prerank", {}).get("hit_retention"),
                         "p95_ms": metrics.get("latency", {}).get("p95_ms")}})
     if args.publish:
         target = contracts.publish(out, "WS5", args.publish, note=f"WS5 pre-ranker {args.run_id} on {pool_dir.name}")

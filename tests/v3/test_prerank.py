@@ -133,3 +133,36 @@ def test_serving_scorer_aligns_with_pool_items():
 
     plain = Pool(pool.items, pool.route_scores, pool.route_ranks)
     assert np.allclose(scorer.score(state, [plain])[0], scores)
+
+
+def test_load_teacher_aligns_rows_and_checks_candidates(tmp_path):
+    data = toy_pool(n=20, p=12)
+    rng = np.random.default_rng(3)
+    order = rng.permutation(len(data))
+    scores = rng.normal(size=(len(data), 12)).astype(np.float32)
+    path = tmp_path / "scores.npz"
+    np.savez(path, query_id=data.query_id[order], candidates=data.item_ids[order].astype(np.int64),
+             scores=scores[order])
+    got = pr.load_teacher(path, data)
+    valid = data.item_ids >= 0
+    assert np.allclose(got[valid], scores[valid]) and np.isinf(got[~valid]).all()
+    bad = data.item_ids[order].astype(np.int64).copy()
+    bad[0, 0] += 1
+    np.savez(path, query_id=data.query_id[order], candidates=bad, scores=scores[order])
+    with pytest.raises(ValueError):
+        pr.load_teacher(path, data)
+    np.savez(path, query_id=data.query_id[order][1:], scores=scores[order][1:])      # train format, one missing
+    with pytest.raises(ValueError):
+        pr.load_teacher(path, data)
+
+
+def test_ranker_metrics_retention():
+    data = toy_pool(n=50, p=12)
+    rng = np.random.default_rng(4)
+    ranker = rng.normal(size=(50, 12)).astype(np.float32)
+    ranker[np.arange(50), np.maximum(data.target_index, 0)] += 3.0      # ranker likes the target
+    same = pr.ranker_metrics(data, ranker, ranker, keep=5, k=3)
+    assert same["prerank"]["hit_retention"] == 1.0 and same["prerank"]["item_retention"] == 1.0
+    assert same["prerank"]["HR@k_after_cut"] == same["HR@k_full_pool"] > 0.5
+    worst = pr.ranker_metrics(data, -ranker, ranker, keep=5, k=3)      # pre-rank keeps the ranker's bottom 5
+    assert worst["prerank"]["hit_retention"] < 0.2 and worst["prerank"]["item_retention"] < 0.2
