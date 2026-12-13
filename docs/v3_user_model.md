@@ -33,6 +33,7 @@ python scripts/pipeline.py v3-compare --variant $MMRR_OUTPUT_ROOT/v3/user_model/
 
 - `--set key=value` 覆盖配置（值按 JSON 解析），例如消融 `--set 'item_encoding=["id"]'`、`--set history_len=5`、
   `--set 'loss="bce_sampled"'`。第一次调用会把解析后的配置钉在 `run_config.json`，同一个 run id 换配置会报错。
+- `--set window_bucket=false`：窗口训练时不按长度分组成批（默认分组以减少填充），用于检验批内用户构成的影响。
 - `--fold full | 0..4 | folds | all`。fold k 只用第 k 折以外的训练用户（物品频次、ID 词表也只按这些用户统计）。
   折模型默认训练到 full 模型的最佳轮数为止（`--fold-epochs` 可改），不再等早停耐心。
 - 断点：每轮结束写 `checkpoint.pt`；批次顺序、dropout、负样本都按 (seed, epoch) 重新播种，续跑与一次跑完逐字节一致。

@@ -250,7 +250,7 @@ class Trainer:
         rng = np.random.default_rng([self.seed, epoch])
         if self.mode == "window":
             return window_batches(self.data, self.cfg["history_len"], self.cfg["batch_targets"], rng,
-                                  self.cfg["long_sequences"])
+                                  self.cfg["long_sequences"], settings.get(self.cfg, "window_bucket"))
         return prefix_batches(self.data, self.cfg["history_len"], self.cfg["batch_targets"], rng)
 
     def step_loss(self, model: SeqUserModel, batch, generator: torch.Generator) -> torch.Tensor:
