@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "git_commit": "f985c91539f49884683c148b33c32405cff96c60",
+  "created_at": "2026-12-23T03:27:13+00:00",
+  "run_id": "ws3-knn-aligned_mask_partners-max_last-h5-s2025",
+  "workstream": "WS3",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 5,
+  "seed": 2025,
+  "metrics": {
+    "HR@1": 0.0094,
+    "HR@3": 0.0206,
+    "HR@10": 0.0538,
+    "HR@20": 0.0902,
+    "HR@50": 0.145,
+    "NDCG@3": 0.015968880176428786,
+    "NDCG@10": 0.02736278461846292,
+    "MRR": 0.025648362202371128,
+    "Recall@100": 0.2028,
+    "Recall@200": 0.2742,
+    "Recall@400": 0.3534,
+    "lowfreq_HR@10": 0.03986710963455149,
+    "lowfreq_Recall@400": 0.19933554817275748
+  },
+  "config_sha256": "73d30a55ddd6835671733affcf1be303b74d7e7fe12c675de696fb490d18f66d",
+  "artifact_dir": "artifacts/ws3/vectors_aligned_mask_partners/s2025",
+  "note": "experiment, not in the mainline: aligner with known partners masked (directed); single-route kNN, query max_last"
+}

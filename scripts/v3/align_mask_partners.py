@@ -14,8 +14,11 @@ Partners come from the same training pairs as the positives of that version, so 
 users and validation / test users are never read. This lives outside ``src/mmrr`` and ``configs/v3`` on purpose:
 both are hashed in ``reports/v3/frozen_v3.json`` and ``v3-freeze --check`` must keep passing.
 
-    python scripts/v3/align_mask_partners.py train --partners directed --model-seed 2025 [--fold full|all|0,1]
-    python scripts/v3/align_mask_partners.py eval --save-runs
+    python scripts/v3/align_mask_partners.py train --partners none --model-seed 2025  # control; also 2026, 2027
+    python scripts/v3/align_mask_partners.py train --partners directed --model-seed 2025 --fold all
+    python scripts/v3/align_mask_partners.py train --partners directed --model-seed 2026  # also 2027
+    python scripts/v3/align_mask_partners.py train --partners both --model-seed 2025
+    python scripts/v3/align_mask_partners.py eval --save-runs       # reports/v3/ws3-align-mask-partners.json
     python scripts/v3/align_mask_partners.py publish
 """
 from __future__ import annotations
@@ -43,6 +46,7 @@ PARTNERS = ("none", "directed", "both")
 BASE_NAME = {"none": "aligned_v1_rerun", "directed": "aligned_mask_partners", "both": "aligned_mask_partners_both"}
 SEEDS = (2025, 2026, 2027)
 LOW_FREQ = 10
+TOP_K = 10  # Recall@10 = HR@10, reported next to the configured eval_ks
 
 
 def version_name(partners: str, model_seed: int) -> str:
@@ -217,36 +221,42 @@ def compare(base: dict, variant: dict, target_freq: np.ndarray, ks) -> dict:
     names = np.asarray([evaluate.bucket_of(int(f)) for f in target_freq])
     groups = {**{name: names == name for name, _, _ in evaluate.FREQ_BUCKETS}, f"<={LOW_FREQ}": target_freq <= LOW_FREQ}
     for k in ks:
-        diffs = np.stack([hits(variant[s], k) - hits(base[s], k) for s in sorted(base)])
+        diffs = np.stack([hits(variant[s], k) - hits(base[s], k) for s in sorted(variant)])
         mean = diffs.mean(axis=0)
         out[f"Recall@{k}"] = {
-            "per_seed": {str(s): evaluate.paired_recall_bootstrap(base[s], variant[s], k) for s in sorted(base)},
+            "per_seed": {str(s): evaluate.paired_recall_bootstrap(base[s], variant[s], k)
+                         for s in sorted(variant)},
             "seed_mean": bootstrap_mean(mean),
             "buckets": {g: bootstrap_mean(mean[mask]) for g, mask in groups.items() if mask.any()}}
     return out
 
 
-def eval_holdout(store, queries_dir, cfg, seeds, variants, splits) -> tuple[dict, dict]:
-    ks, freq = cfg["eval_ks"], store.train_freq()
+def trained_seeds(items_root, partners: str, seeds) -> list[int]:
+    return [s for s in seeds if (align.vector_dir(items_root, version_name(partners, s), None) / "meta.json").exists()]
+
+
+def eval_holdout(store, queries_dir, cfg, seeds: dict, splits) -> tuple[dict, dict]:
+    """``seeds``: partners -> model seeds; the control ("none") must cover every seed of the variants."""
+    ks, freq = (TOP_K, *cfg["eval_ks"]), store.train_freq()
     summary, kept = {}, {}
     for split in splits:
         _, histories, targets = quality.holdout(queries_dir, split)
         target_freq = np.asarray([freq[store.index(t)] for t in targets])
         ranks = {p: {s: evaluate.target_ranks(store.vectors(version_name(p, s)), store.item_ids, histories, targets,
-                                              quality.MAIN_MODE) for s in seeds} for p in variants}
+                                              quality.MAIN_MODE) for s in seeds[p]} for p in seeds}
         summary[split] = {
             "recall": {p: {str(s): {**{f"Recall@{k}": evaluate.recall(r, k) for k in ks},
-                                    "HR@10": evaluate.recall(r, 10),
                                     "buckets": evaluate.recall_by_bucket(r, target_freq, ks)}
-                           for s, r in ranks[p].items()} for p in variants},
-            "vs_control": {p: compare(ranks["none"], ranks[p], target_freq, ks) for p in variants if p != "none"}}
+                           for s, r in ranks[p].items()} for p in ranks},
+            "vs_control": {p: compare(ranks["none"], ranks[p], target_freq, ks) for p in ranks if p != "none"}}
         kept[split] = (ranks, target_freq)
     return summary, kept
 
 
 def eval_folds(store, base_store, queries_dir, cfg, partners: str, model_seed: int, folds) -> dict:
     """Fold-k vectors on the last position of fold-k training users (unseen by that version), vs aligned_v1."""
-    ks, out, pooled = cfg["eval_ks"], {}, {k: [] for k in cfg["eval_ks"]}
+    ks = (TOP_K, *cfg["eval_ks"])
+    out, pooled = {}, {k: [] for k in ks}
     for fold in folds:
         _, histories, targets = quality.fold_holdout(queries_dir, fold)
         base, variant = (evaluate.target_ranks(V, store.item_ids, histories, targets, quality.MAIN_MODE)
@@ -277,7 +287,7 @@ def save_runs(kept: dict, cfg: dict, runs_dir=None) -> list[str]:
                           "workstream": "WS3", "split": "val", "protocol": "A", "history_len": history_len,
                           "seed": seed, "metrics": summary,
                           "config_sha256": config_hash(variant_config(cfg, partners)),
-                          "artifact_dir": f"artifacts/ws3/vectors_{BASE_NAME['directed']}/{version_name(partners, seed)}",
+                          "artifact_dir": f"artifacts/ws3/vectors_{BASE_NAME[partners]}/s{seed}",
                           "note": f"experiment, not in the mainline: aligner with known partners masked ({partners}); "
                                   f"single-route kNN, query {quality.MAIN_MODE}"}
                 written.append(str(contracts.save_run_record(record, runs_dir)))
@@ -296,8 +306,13 @@ def cmd_train(args, cfg):
 
 def cmd_eval(args, cfg):
     store = ItemStore.local(args.items_root)
-    summary, kept = eval_holdout(store, args.queries, cfg, args.seeds, args.variants, args.splits)
-    summary = {"config_sha256": config_hash(cfg), "query": quality.MAIN_MODE, "seeds": args.seeds, "val": summary}
+    seeds = {p: trained_seeds(args.items_root, p, args.seeds) for p in args.variants}
+    print(f"versions found: {seeds}", flush=True)
+    summary, kept = eval_holdout(store, args.queries, cfg, seeds, args.splits)
+    masked = {p: {str(s): store.vector_meta(version_name(p, s))["history"][-1]["masked_partners_per_row"]
+                  for s in seeds[p]} for p in seeds if p != "none"}
+    summary = {"config_sha256": config_hash(cfg), "query": quality.MAIN_MODE, "seeds": seeds,
+               "masked_partners_per_row_last_epoch": masked, "holdout": summary}
     if args.folds:
         summary["cross_fit"] = eval_folds(store, ItemStore.published(), args.queries, cfg, "directed", args.seeds[0],
                                           args.folds)
@@ -308,19 +323,21 @@ def cmd_eval(args, cfg):
 
 
 def cmd_publish(args, cfg):
-    """All trained versions as one artifact; aligned_v1 (vectors_aligned) is not touched."""
-    with tempfile.TemporaryDirectory() as tmp:
-        stage = Path(tmp) / "stage"
-        for partners in ("directed", "both"):
-            for seed in args.seeds:
-                source = Path(args.items_root) / "vectors" / version_name(partners, seed)
-                if source.exists():
-                    shutil.copytree(source, stage / source.name)
-        target = contracts.publish(stage, "WS3", f"vectors_{BASE_NAME['directed']}",
-                                   "experiment, not in the mainline: aligned_v1 recipe with known partners masked; "
-                                   "<name>_s<seed>/ is the full version, fold{k}/ below it excludes fold-k users")
-    contracts.verify_published(target)
-    print(json.dumps({"path": str(target)}))
+    """``vectors_<name>/s<seed>[/fold{k}]`` in the shared store; aligned_v1 (vectors_aligned) is not touched."""
+    for partners in ("directed", "both"):
+        seeds = trained_seeds(args.items_root, partners, args.seeds)
+        if not seeds:
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = Path(tmp) / "stage"
+            for seed in seeds:
+                shutil.copytree(align.vector_dir(args.items_root, version_name(partners, seed), None),
+                                stage / f"s{seed}")
+            target = contracts.publish(stage, "WS3", f"vectors_{BASE_NAME[partners]}",
+                                       f"experiment, not in the mainline: aligned_v1 recipe, known partners masked "
+                                       f"({partners}); s<seed>/ is the full version, fold{{k}}/ excludes fold-k users")
+        contracts.verify_published(target)
+        print(json.dumps({"path": str(target), "seeds": seeds}))
 
 
 def main(argv=None):
@@ -341,7 +358,8 @@ def main(argv=None):
     p.add_argument("--splits", nargs="+", choices=("val", "val_h5"), default=["val", "val_h5"])
     p.add_argument("--folds", nargs="*", type=int, default=list(range(5)))
     p.add_argument("--save-runs", action="store_true")
-    p.add_argument("--output", type=Path, default=paths.stage_dir("items") / "eval" / "mask_partners.json")
+    p.add_argument("--output", type=Path, default=paths.REPORT_DIR / "ws3-align-mask-partners.json",
+                   help="every number quoted in the report")
     p = sub.add_parser("publish")
     p.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
     args = parser.parse_args(argv)
