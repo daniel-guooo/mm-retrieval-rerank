@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "git_commit": "2cbb26fa91baad5d1986d9c84fa9bbb324785a18",
+  "created_at": "2026-12-23T03:03:04+00:00",
+  "run_id": "ws3-knn-aligned_supcon-max_last-h50-s2025",
+  "workstream": "WS3",
+  "split": "val",
+  "protocol": "A",
+  "history_len": 50,
+  "seed": 2025,
+  "config_sha256": "c9733ed9cba3047f326a944239b9a199c09d148b5a5d9f96c25194ca6d928f82",
+  "metrics": {
+    "HR@1": 0.0098,
+    "HR@3": 0.0178,
+    "HR@10": 0.0536,
+    "HR@20": 0.0818,
+    "HR@50": 0.1226,
+    "NDCG@3": 0.014323719014285832,
+    "NDCG@10": 0.02647129316217525,
+    "MRR": 0.02363549098703101,
+    "Recall@100": 0.172,
+    "Recall@200": 0.2356,
+    "Recall@400": 0.3102,
+    "lowfreq_HR@10": 0.023255813953488372,
+    "lowfreq_Recall@400": 0.10409745293466224
+  },
+  "artifact_dir": "artifacts/ws3/vectors_aligned_supcon",
+  "note": "aligner loss experiment (supcon), not part of the frozen V3; single-route kNN, query max_last"
+}
