@@ -27,6 +27,15 @@ python scripts/v3/align_supcon.py fit --loss supcon_weighted --seeds 2025 2026 2
 python scripts/v3/align_supcon.py eval --losses supcon supcon_weighted --seeds 2025 2026 2027
 ```
 
+屏蔽已知搭档的对照实验（同样不属于定稿，每个版本约 9 分钟）：
+
+```bash
+python scripts/v3/align_mask_partners.py train --partners none --model-seed 2025                 # 重训的基线，另跑 2026、2027
+python scripts/v3/align_mask_partners.py train --partners directed --model-seed 2025 --fold all  # full + 5 折；2026、2027 只训 full
+python scripts/v3/align_mask_partners.py train --partners both --model-seed 2025                 # 不分先后的搭档定义
+python scripts/v3/align_mask_partners.py eval --save-runs                                        # 写报告用的全部数字和运行记录
+```
+
 本机产物在 `$MMRR_OUTPUT_ROOT/v3/items/`：
 
 | 路径 | 内容 |
