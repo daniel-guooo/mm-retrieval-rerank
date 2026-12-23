@@ -18,6 +18,15 @@ python scripts/pipeline.py v3-items-eval --save-runs             # 写 reports/v
 python scripts/pipeline.py v3-items-publish --skip-existing      # 发布到 $MMRR_SHARED_ROOT/artifacts/ws3/
 ```
 
+对齐器损失的对照实验（SupCon，不属于定稿，每个版本约 10 分钟）：
+
+```bash
+python scripts/v3/align_supcon.py fit --loss infonce --seeds 2025 2026 2027            # 重训的基线
+python scripts/v3/align_supcon.py fit --loss supcon --seeds 2025 2026 2027
+python scripts/v3/align_supcon.py fit --loss supcon_weighted --seeds 2025 2026 2027
+python scripts/v3/align_supcon.py eval --losses supcon supcon_weighted --seeds 2025 2026 2027
+```
+
 本机产物在 `$MMRR_OUTPUT_ROOT/v3/items/`：
 
 | 路径 | 内容 |
